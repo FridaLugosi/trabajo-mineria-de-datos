@@ -35,8 +35,8 @@ Para dividir el trabajo de manera eficiente, cada miembro tiene asignadas tareas
 - `scripts/`: Scripts de R numerados por orden lógico de ejecución.
   - `00_setup.R`: Instalación y carga automática de librerías para todo el equipo.
   - `01_base_de_datos.R`: Data wrangling, imputación de nulos, outliers y limpieza general.
-  - `02_eda.R`: Análisis Exploratorio de Datos.
-  - `03_modelos.R`: Entrenamiento, ajuste de hiperparámetros y evaluación de algoritmos.
+  - `02_eda.R`: Análisis Exploratorio de Datos. (todavía por crear)
+  - `03_modelos.R`: Entrenamiento, ajuste de hiperparámetros y evaluación de algoritmos. (todavía por crear)
 - `output/`: Gráficos exportados (`plots/`) y modelos serializados (`models/`).
 
 ---
