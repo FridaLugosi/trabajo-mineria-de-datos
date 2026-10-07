@@ -1,0 +1,126 @@
+---
+title: "missings"
+author: "Frida, Jeremy, Iris"
+date: "2026-10-07"
+output: html_document
+---
+
+
+```{r, echo =FALSE}
+# carpeta iris
+# setwd("C:/Users/irisa/OneDrive/Escritorio/4rt-ESTADISTICA/mineria de datos/trabajo en grupo")
+```
+
+
+# Cargo los datos
+```{r}
+dades <- read.csv("datos_limpios.csv", header = TRUE, sep = ",")
+```
+
+# Detección e Imputación con kNN
+
+## Exploración de datos faltantes
+Contamos cuántos NAs hay por fila (para saber cuántas observaciones están incompletas)
+```{r}
+mis_ind <- rowSums(is.na(dades))
+table(mis_ind) 
+```
+Extraemos y miramos las primeras filas que tienen al menos 1 NA (como guía para observar si hay muchos). Observamos que si. 
+```{r}
+m1 <- which(mis_ind > 0)
+head(dades[m1, ])
+```
+Contamos cuántos NAs hay por variable (para saber qué variables están peor)
+```{r}
+mis_col <- colSums(is.na(dades))
+mis_col
+```
+A partir de ésta última tabla, se observa que tenemos 13 variables con NA's (el hecho de que sean variables numéricas, categóricas y/o binárias, hace que tengamos que utilizar la imputación mediante KNN de datosk mixtos). Para ello hemos elegido la función kNN del paquete VIM porque su algoritmo está diseñado para calcular distancias e imputar correctamente sin dar error con factores involucrados.
+
+
+## IMPUTACIÓN MEDIANTE KNN (datos mixtos)
+```{r}
+library(VIM)
+
+# hago copia de la base de datos (por si acaso)
+aux <- dades
+
+# Imputamos todas las columnas con NA's
+dades_imp_knn <- kNN(aux, k = 3, imp_var = FALSE)
+```
+
+Comprobamos que ya no quedan NAs en el nuevo df
+```{r}
+colSums(is.na(dades_imp_knn))
+```
+
+
+
+## Validación de la imputación (knn mixto)
+Comparamos la distribución original omitiendo NA's con la imputada
+```{r}
+plot(density(na.omit(aux$GASTOFI_TOTAL)), 
+     main = "GASTOFI_TOTAL: Original (negro) vs imputado (rojo)",
+     lwd = 2)
+lines(density(dades_imp_knn$GASTOFI_TOTAL), col = "RED", lwd = 2, lty = 2)
+```
+
+Validación Variable Categórica
+```{r}
+# Tabla original de GRADO_SATISF (sin NAs)
+table(aux$GRADO_SATISF)
+
+# Tabla imputada de GRADO_SATISF (con los NAs rellenados)
+table(dades_imp_knn$GRADO_SATISF)
+```
+
+
+# Método missForest (imputación por random forest)
+
+```{r}
+library(missForest)
+
+set.seed(17) # semilla
+
+aux_mf <- dades
+
+mf_imp <- missForest(aux_mf, variablewise = TRUE, verbose = TRUE)
+
+# guardamos el dataframe imputado
+dades_imp_mf <- mf_imp$ximp
+
+# comprobamos que no queden NAs
+sum(is.na(dades_imp_mf))
+```
+
+
+
+## Validación de la imputación (missForest)
+Error de estimación Out-Of-Bag (OOB): NRMSE para variables continuas (normalizado) y PFC para categóricas (proporción mal clasificada)
+```{r}
+print(mf_imp$OOBerror)
+
+
+plot(density(na.omit(dades$GASTOFI_TOTAL)), 
+     main = "GASTOFI_TOTAL: Original (negro) vs imputado (azul)",
+     lwd = 2)
+lines(density(dades_imp_mf$GASTOFI_TOTAL), col = "blue", lwd = 2, lty = 2)
+```
+
+Validación Variable Categórica
+```{r}
+# Tabla original de GRADO_SATISF (sin NAs)
+table(dades$GRADO_SATISF)
+
+# Tabla imputada de GRADO_SATISF (con los NAs rellenados)
+table(dades_imp_mf$GRADO_SATISF)
+```
+
+
+
+
+
+
+
+
+
