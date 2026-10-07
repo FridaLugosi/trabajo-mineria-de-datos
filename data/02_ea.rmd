@@ -1,0 +1,59 @@
+---
+title: "Untitled"
+author: "Frida Lugosi"
+date: "2026-10-04"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(skimr)
+library(tidyverse)
+library(visdat)
+library("SmartEDA")
+library(inspectdf)
+
+```
+
+```{r}
+# Setup Chunk: Load all libraries once
+library(tidyverse)
+library(skimr)
+library(visdat)
+library(inspectdf)
+library(SmartEDA)
+
+skim(df_final)
+# SAME AS:
+# ExpData(data = df_final, type = 1)
+# ExpData(data = df_final, type = 2)
+
+# 2. Visualizing Missing Data and Structure
+# vis_miss is safer for large dataframes, vis_dat is too crowded.
+vis_miss(df_final, warn_large_data = FALSE)
+vis_miss(df_final)
+
+# 3. Numeric Variable Analysis
+df_final %>% 
+  select(where(is.numeric)) %>% 
+  vis_cor()
+
+df_final %>% 
+  select(where(is.numeric)) %>% 
+  vis_expect(~ .x > 2)
+
+inspect_num(df_final) %>% show_plot()
+
+# 4. Categorical Variable Analysis
+inspect_imb(df_final) %>% show_plot()
+inspect_cat(df_final) %>% show_plot(high_cardinality = 50)
+
+# 5. Data Types and Memory
+inspect_types(df_final) %>% show_plot()
+inspect_mem(df_final) %>% show_plot()
+```
+
+
