@@ -4,16 +4,17 @@ author: "Frida, Jeremy, Iris"
 date: "2026-10-07"
 output: html_document
 ---
+
 ```{r, echo =FALSE}
 # carpeta iris
 # setwd("C:/Users/irisa/OneDrive/Escritorio/4rt-ESTADISTICA/mineria de datos/trabajo en grupo")
 ```
 
-
 # Cargo los datos
+
 ```{r}
 library(dplyr)
-dades <- read.csv("datos_limpios.csv", header = TRUE, sep = ",")
+dades <- read.csv("../data/processed/datos_limpios.csv", header = TRUE, sep = ",")
 
 dades_train <- dades %>% filter(df_type == "train")
 dades_test  <- dades %>% filter(df_type == "test")
@@ -36,7 +37,6 @@ cat("NAs en Train (Básica):", sum(is.na(dades_train_imp_basica)), "\n")
 cat("NAs en Test (Básica):", sum(is.na(dades_test_imp_basica)), "\n")
 ```
 
-
 ```{r}
 plot(density(na.omit(dades_train$GASTOFI_TOTAL)), 
      main = "GASTOFI_TOTAL: original (negro) vs imputación básica (naranja)",
@@ -46,7 +46,9 @@ lines(density(dades_train_imp_basica$GASTOFI_TOTAL), col = "orange", lwd = 2, lt
 ```
 
 # MICE - Multiple Imputation by Chained Equations
+
 Convertir los carácteres a factores
+
 ```{r}
 library(mice)
 
@@ -55,7 +57,9 @@ aux_test_mice  <- dades_test %>% mutate_if(is.character, as.factor)
 ```
 
 ## imputación train
+
 m=5 datasets simulados para calcular incertidumbre), con ppm (que asigna valores basados en observaciones reales similares)
+
 ```{r}
 mice_train <- mice(aux_train_mice, m = 5, maxit = 5, method = 'pmm', seed = 500, printFlag = FALSE)
 
@@ -63,19 +67,22 @@ mice_train <- mice(aux_train_mice, m = 5, maxit = 5, method = 'pmm', seed = 500,
 dades_train_imp_mice <- complete(mice_train, action = 1) 
 ```
 
-## imputación test 
+## imputación test
+
 ```{r}
 mice_test <- mice(aux_test_mice, m = 5, maxit = 5, method = 'pmm', seed = 500, printFlag = FALSE)
 dades_test_imp_mice <- complete(mice_test, action = 1)
 ```
 
 ## Comprobación
+
 ```{r}
 sum(is.na(dades_train_imp_mice))
 sum(is.na(dades_test_imp_mice))
 ```
 
 Validación de la imputación MICE
+
 ```{r}
 # Validación Numérica
 plot(density(na.omit(dades_train$GASTOFI_TOTAL)), 
@@ -91,32 +98,35 @@ cat("\nTabla imputada por MICE de GRADO_SATISF:\n")
 print(table(dades_train_imp_mice$GRADO_SATISF))
 ```
 
-
-
-
-
 # Detección e Imputación con kNN
 
 ## Exploración de datos faltantes
+
 Contamos cuántos NAs hay por fila (para saber cuántas observaciones están incompletas)
+
 ```{r}
 mis_ind <- rowSums(is.na(dades_train))
 table(mis_ind) 
 ```
-Extraemos y miramos las primeras filas que tienen al menos 1 NA (como guía para observar si hay muchos). Observamos que si. 
+
+Extraemos y miramos las primeras filas que tienen al menos 1 NA (como guía para observar si hay muchos). Observamos que si.
+
 ```{r}
 m1 <- which(mis_ind > 0)
 head(dades_train[m1, ])
 ```
+
 Contamos cuántos NAs hay por variable (para saber qué variables están peor)
+
 ```{r}
 mis_col <- colSums(is.na(dades_train))
 mis_col
 ```
+
 A partir de ésta última tabla, se observa que tenemos 13 variables con NA's (el hecho de que sean variables numéricas, categóricas y/o binárias, hace que tengamos que utilizar la imputación mediante KNN de datosk mixtos). Para ello hemos elegido la función kNN del paquete VIM porque su algoritmo está diseñado para calcular distancias e imputar correctamente sin dar error con factores involucrados.
 
-
 ## IMPUTACIÓN MEDIANTE KNN (datos mixtos)
+
 ```{r}
 
 library(VIM)
@@ -130,16 +140,17 @@ aux_test_knn <- dades_test
 dades_test_imp_knn <- kNN(aux_test_knn, k = 3, imp_var = FALSE)
 ```
 
-
 Comprobación de seguridad (deberían ser cero), puesto que son lo sNA's restantes
+
 ```{r}
 sum(is.na(dades_train_imp_knn))
 sum(is.na(dades_test_imp_knn))
 ```
 
-
 ## Validación de la imputación (knn mixto)
+
 Comparamos la distribución original omitiendo NA's con la imputada
+
 ```{r}
 plot(density(na.omit(aux_train_knn$GASTOFI_TOTAL)), 
      main = "GASTOFI_TOTAL: original (negro) vs imputado kNN (rojo)",
@@ -148,6 +159,7 @@ lines(density(dades_train_imp_knn$GASTOFI_TOTAL), col = "RED", lwd = 2, lty = 2)
 ```
 
 Validación Variable Categórica
+
 ```{r}
 # Tabla original de GRADO_SATISF (sin NAs)
 table(aux_train_knn$GRADO_SATISF)
@@ -155,7 +167,6 @@ table(aux_train_knn$GRADO_SATISF)
 # Tabla imputada de GRADO_SATISF (con los NAs rellenados)
 table(dades_train_imp_knn$GRADO_SATISF)
 ```
-
 
 # Método missForest (imputación por random forest)
 
@@ -179,19 +190,17 @@ mf_imp_test <- missForest(aux_test_mf, variablewise = TRUE, verbose = TRUE)
 dades_test_imp_mf <- mf_imp_test$ximp
 ```
 
-
 Comprovación por seguridad
+
 ```{r}
 sum(is.na(dades_train_imp_mf))
 sum(is.na(dades_test_imp_mf))
 ```
 
-
-
-
-
 ## Validación de la imputación (missForest)
+
 Error de estimación Out-Of-Bag (OOB): NRMSE para variables continuas (normalizado) y PFC para categóricas (proporción mal clasificada)
+
 ```{r}
 print(mf_imp_train$OOBerror)
 
@@ -203,6 +212,7 @@ lines(density(dades_train_imp_mf$GASTOFI_TOTAL), col = "blue", lwd = 2, lty = 2)
 ```
 
 Validación Variable Categórica
+
 ```{r}
 # Tabla original de GRADO_SATISF (sin NAs)
 table(dades_train$GRADO_SATISF)
@@ -210,7 +220,6 @@ table(dades_train$GRADO_SATISF)
 # Tabla imputada de GRADO_SATISF (con los NAs rellenados)
 table(dades_train_imp_mf$GRADO_SATISF)
 ```
-
 
 # IMPUTACIÓN MEDIANTE MIMMI
 
@@ -221,6 +230,7 @@ library(dplyr)
 ```
 
 ### Definición de las funciones base del método MIMMI
+
 ```{r}
 uncompleteVar <- function(vector){any(is.na(vector))}
 
@@ -232,6 +242,7 @@ Mode <- function(x) {
 ```
 
 ### función MIMMI
+
 ```{r}
 MiMMi <- function(data, priork=-1) {
   # Identificar columnas sin missings
@@ -302,31 +313,35 @@ MiMMi <- function(data, priork=-1) {
 }
 ```
 
-
 Antes de ejecutar la función MIMMI con nuestros datos; puesto que se calcula la distáncia de Gower (las variables categóricas sean factores)
+
 ```{r}
 aux_mimmi <- dades %>% mutate_if(is.character, as.factor)
 ```
 
+#### TENER EN CUENTA QUE PODEMOS CANVIAR EL K=4 por el num de clusteres que detectemos
 
-#### TENER EN CUENTA QUE PODEMOS CANVIAR EL K=4 por el num de clusteres que detectemos ####
 Ahora que ya tenemos cargada la función del método MIMMI; podemos utilizarla para nuestros datos (ya preparados)
+
 ```{r}
 dimpute <- MiMMi(aux_mimmi, priork = 4)
 ```
 
 Extraemos el dataset imputado y la tabla de valores usados
+
 ```{r}
 dades_imp_mimmi <- dimpute$imputedData
 (valores_usados  <- dimpute$imputation)
 ```
 
 NAs restantes tras la imputación con MIMMI
+
 ```{r}
 (sum(is.na(dades_imp_mimmi)))
 ```
 
-## Validación de la imputación con MIMMI: 
+## Validación de la imputación con MIMMI:
+
 ```{r}
 # Validación Variable Numérica (GASTOFI_TOTAL)
 plot(density(na.omit(dades$GASTOFI_TOTAL)), 
@@ -336,6 +351,7 @@ lines(density(dades_imp_mimmi$GASTOFI_TOTAL), col = "GREEN", lwd = 2, lty = 2)
 ```
 
 Validación Variable Categórica (GRADO_SATISF)
+
 ```{r}
 # Tabla original de GRADO_SATISF; sin NAs
 print(table(dades$GRADO_SATISF))
@@ -344,6 +360,3 @@ print(table(dades$GRADO_SATISF))
 # Tabla imputada por MIMMI de GRADO_SATISF
 print(table(dades_imp_mimmi$GRADO_SATISF))
 ```
-
-
-
