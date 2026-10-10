@@ -8,7 +8,8 @@ paquetes <-
     "corrplot", 
     "skimr",
     "visdat",
-    "SmartEDA"
+    "SmartEDA",
+    "caret"
     )
 
 # 2. Comprobamos cuáles de esos paquetes NO están instalados en el ordenador
