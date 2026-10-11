@@ -23,7 +23,14 @@ datos_limpios <- datos %>%
         starts_with("ANT_"), starts_with("RESERV_"), LOW_COST, AVE, NESTR_PPAL, SITPROF), 
       ~replace_na(.x, "No aplica")
     ),
-    across(starts_with("ACTI_"), ~replace_na(.x, "No"))
+    across(starts_with("ACTI_"), ~replace_na(.x, "No")),
+    across(starts_with("VIAJA_"), ~replace_na(as.character(.x), "No aplica")),
+    FIDELIDAD_DEST = replace_na(as.character(FIDELIDAD_DEST), "NS/NC"),
+    GRADO_SATISF = as.factor(GRADO_SATISF),
+    GRADO_SATISF = fct_na_value_to_level(GRADO_SATISF, level = "NS/NC"),
+    across(c(NIVELEST, RELAECON),                     
+           ~replace_na(as.character(.x), "No aplica")),
+    GASTO_PAQ = replace_na(GASTO_PAQ, "No aplica")
   ) %>%
   # Conversión a factores (ignorando IDs)
   mutate(across(where(is.character) & !c(ID, df_type), as.factor))
