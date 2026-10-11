@@ -15,45 +15,61 @@ library(tidyverse)
 library(visdat)
 library("SmartEDA")
 library(inspectdf)
-
 ```
 
 ```{r}
-# Setup Chunk: Load all libraries once
-library(tidyverse)
-library(skimr)
-library(visdat)
-library(inspectdf)
-library(SmartEDA)
-
-skim(df_final)
+skim(datos_limpios)
 # SAME AS:
-# ExpData(data = df_final, type = 1)
-# ExpData(data = df_final, type = 2)
+# ExpData(data = datos_limpios, type = 1)
+# ExpData(data = datos_limpios, type = 2)
 
 # 2. Visualizing Missing Data and Structure
 # vis_miss is safer for large dataframes, vis_dat is too crowded.
-vis_miss(df_final, warn_large_data = FALSE)
-vis_miss(df_final)
+vis_miss(datos_limpios,)
+datos_limpios %>%
+  select(where(~any(is.na(.)))) %>% 
+  vis_miss() +
+  theme(axis.text.x = element_text(angle = 90, size = 8)) # Rotates labels so they don't overlap
+
+datos_limpios %>%
+  select(where(~any(is.na(.)))) %>% 
+  vis_dat() +
+  theme(axis.text.x = element_text(angle = 90, size = 8)) # Rotates labels so they don't overlap
 
 # 3. Numeric Variable Analysis
-df_final %>% 
+datos_limpios %>% 
   select(where(is.numeric)) %>% 
   vis_cor()
 
-df_final %>% 
-  select(where(is.numeric)) %>% 
-  vis_expect(~ .x > 2)
+#datos_limpios %>% 
+#  select(where(is.numeric)) %>% 
+#  vis_expect(~ .x > 0)
 
-inspect_num(df_final) %>% show_plot()
+inspect_num(datos_limpios) %>% show_plot()
 
 # 4. Categorical Variable Analysis
-inspect_imb(df_final) %>% show_plot()
-inspect_cat(df_final) %>% show_plot(high_cardinality = 50)
-
-# 5. Data Types and Memory
-inspect_types(df_final) %>% show_plot()
-inspect_mem(df_final) %>% show_plot()
+inspect_imb(datos_limpios) %>% show_plot()
 ```
 
+## Análisis skim
+El conjunto de datos analizado para la predicción del gasto en viajes consta de 7543 observaciones y 94 variables, de las cuales 85 son categóricas y 9 son numéricas.
 
+Analizando las variables categóricas, aquellas que comienzan con el prefijo "VIAJA_" de tipo binario presentan 134 valores faltantes, una tasa de completitud del 98.2%. Esta ausencia de datos es lógico ya que dichas preguntas no aplican a los encuestados que han rellenado la pregunta sobre el tipo de viaje como "Desplazamiento al centro de trabajo". Por este mismo motivo, la variable "GASTO_PAQ" tiene la misma cantidad de valores faltantes, asumiendo que en estos casos es la empresa la que asume el coste del viaje. Por otro lado la variable fidelidad del destino, en otras palabras, si volverían al destino, tiene 2760 datos faltantes, con un 63.4% de completitud. Esta métrica está directamente relacionada a la variable numérica que mide el grado de satisfacción, por lo que se puede presuponer que los que no responden a la variable se considera como "No sabe / No contesta" (NS/NC). Asimismo, las variables sobre el nivel de estudios y la relación con la actividad económica muestran un pequeño volumen de 37 valores nulos. Al comparar esta información con la respuesta de la columna correspondiente a la edad, se observa que ponen que son menores de 15, por lo tanto se puede deducir que estas personas aún no han podido trabajar ni han acabado los estudios obligatorios.
+
+En cuanto al análisis de las variables numéricas, se observa que la gran mayoría están completas, menos dos excepciones. La primera, como se ha mencionado, es el grado de satisfacción, que comparte los mismos registros nulos que la fidelidad del destino. Y la segunda es la variable objetivo, el gasto oficial total, la cual tiene 1509 valores nulos que corresponden a las observaciones reservadas para el conjunto de "test" sobre el que se harán las predicciones. En las variables numéricas se observa que el gasto medio de las vacaciones se sitúa en 508.66 euros, con una dispersión de 558.08. Estos estadísticos son coherentes si observamos que este gasto tiene valores desde un mínimo de 13.95 y un máximo de 6058.05. Respecto al perfil medio de la muestra, los encuestados tienen una edad aproximada de 49 años y residen en hogares compuestos por 2.7 personas de media. En sus viajes, han viajado, en grupos de 2.14 miembros en promedio, con una mayor proporción de acompañantes mayores de 15 años y una media de 1.77 menores de 15 años en aquellos casos en los que viajan con niños.
+
+## Análisis vis()
+Si se analiza la representación de missings con toda la base de datos se observa que hay un 1.2% de datos faltantes, para hacer un estudio más detallado se rehace la visualización para filtrar solo las columnas que presentan algún dato faltante. Viendo el gráfico se observa una gran parte de datos faltantes en la columna gastofi_total que corresponden a la variable objetivo del conjunto test. También se puede confirmar diferentes suposiciones hechas anteriormente, la correlación de los datos faltantes de las varibales grado_satisf y fidelidad_dest, los que respondían al cuestionario si se saltaban una, tampoco respondían la otra, y también se puede observar la correlación de datos faltantes para gasto paquete y "viaja_" que como se ha dicho antes debe ser porque la empresa cubre los gastos. Finalmente también se observa que las columnas nivel de estudios y relación con la economia presentan unos pocos datos faltantes, como es un porcentaje muy bajo, el gráfico aproxima el porcentaje a 0.
+
+## Análisis correlaciones
+Si se analiza el gráfico de correlaciones de las variables númericas se observa que principalmente hay una correlación fuerte entre las variables de miembros del viaje con miembros del viaje de más de 15 años y menos de 15 años, y estas también se correlacionan con la columna de miembros del hogar. También se observa una correlación fuerte entre número de pernoctaciones con el gasto oficial total, ya que cuantas más noches pases en destino más costes supondrán. También observamos una correlación negativa del número de miembros del hogar con la edad, esto se debe a que los jovenes suelen vivir con sus padres y la gente de mediana edad vive con sus hijos, y la gente mayor suele vivir sola o en pareja, sin los hijos.
+
+## Análisis inspect_num()
+Primero de todo, hay que destacar que la única variable numérica continua es la variable objetivo, el gasto oficial total. Todas las demás son discretas. La variable edad muestra una distribución casi simétrica, centrándose en valores entre los 45 y 50 años.
+En cuanto a la composición de los grupos, el número de miembros (del hogar, del viaje y mayores de 15 años) se concentra fuertemente en 1 y 2 personas, y en algunos casos puntuales llegando de 4 a 6. Por el contrario, los miembros menores de 15 años son mayoritariamente cero.
+Respecto al grado de satisfacción, presenta una asimetría negativa, se observan muchas puntuaciones elevadas y casi ninguna por debajo de 5. Finalmente, la variable Gasto Oficial total tiene una distribución con una fuerte asimetría positiva, centrándose principalmente en valores inferiores a los 1.000 euros, pero con una larga cola que alcanza valores hasta 6.000 euros.
+
+## Análisis inspect_imb
+Gracias a este gráfico se han podido identificar las variables que no aportan valor predictivo por tener varianza cero, como ACTI_MES (y Anyo), donde el 100% de los registros corresponden a una sola categoría, por lo que se ha optado por excluirlas de la base de datos para entrenar el modelo.
+Asimismo, el gráfico permite detectar un gran número de variables donde la categoría más frecuente ("No" o "No aplica") representa entre el 80% y el 99% de las observaciones. Esta baja variabilidad aporta poca información y puede generar problemas en el rendimiento de ciertos algoritmos.
+Por último, las variables del extremo derecho muestran porcentajes muy bajos para su categoría principal, lo que indica un número alto de categorías distintas, como regiones o identificadores de registro. En el caso del identificador de registro, se excluirá del entrenamiento al no aportar poder predictivo. Para las demás variables categóricas de elevada cardinalidad, se aplicará un preprocesamiento especial, como la agrupación de niveles poco frecuentes o la reducción de la granularidad de la variable, por ejemplo, priorizar el uso de la comunidad autónoma de destino frente a la provincia de destino, ya que agrupa un conjunto de observaciones más grande. 
