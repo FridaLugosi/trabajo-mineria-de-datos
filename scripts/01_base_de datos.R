@@ -15,7 +15,7 @@ datos <- bind_rows(train, test)
 
 # 2. Data Wrangling (Limpieza estructural y tipos)
 datos_limpios <- datos %>%
-  select(-c(ANYO, MES)) %>% # Variable constante
+  select(-c(ANYO, MES, MIEMV)) %>%
   mutate(
     # Imputación de NAs estructurales
     across(
