@@ -9,7 +9,11 @@ paquetes <-
     "skimr",
     "visdat",
     "SmartEDA",
-    "caret"
+    "caret",
+    "mice",
+    "missForest",
+    "VIM",
+    "inspectdf"
     )
 
 # 2. Comprobamos cuáles de esos paquetes NO están instalados en el ordenador
