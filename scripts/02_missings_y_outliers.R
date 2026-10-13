@@ -17,27 +17,26 @@ datos <- read_csv("data/processed/datos_limpios.csv") %>%
 
 
 # ==============================================================================
-# FASE 2: IMPUTACIÓN DE MISSINGS (Iris, Frida y Jeremy)
+# FASE 2: IMPUTACIÓN DE MISSINGS (MICE PMM - Iris)
 # ==============================================================================
-# Separamos la variable objetivo (GASTOFI_TOTAL) y los IDs para que los 
-# algoritmos no hagan trampas ni se confundan con los 1509 NAs del conjunto test.
-
+# Dejamos todas las variables en su formato original y limpiamos la etiqueta de Frida
 datos_features <- datos %>% 
   select(-GASTOFI_TOTAL, -ID, -df_type) %>%
-  mutate(GRADO_SATISF = as.factor(GRADO_SATISF))
-target_info    <- datos %>% select(ID, df_type, GASTOFI_TOTAL)
-
+  mutate(
+    # Convertimos los "NS/NC" en verdaderos vacíos (NA) matemáticos
+    GRADO_SATISF = na_if(as.character(GRADO_SATISF), "NS/NC"),
+    FIDELIDAD_DEST = na_if(as.character(FIDELIDAD_DEST), "NS/NC"),
+    # Devolvemos la satisfacción a numérica pura (0-10)
+    GRADO_SATISF = as.numeric(GRADO_SATISF)
+  )
 # ------------------------------------------------------------------------------
-# MÉTODO: missForest (Inmune a outliers y maneja datos mixtos)
+# MÉTODO: MICE con Random Forest (Inmune a outliers y preserva varianza)
 # ------------------------------------------------------------------------------
-# Ejecutamos MICE propulsado por Random Forest
 set.seed(123)
 imputacion_mice_rf <- mice(datos_features, m = 1, method = "rf", printFlag = FALSE)
 datos_imputados <- complete(imputacion_mice_rf, 1)
 
-datos_imputados <- datos_imputados %>%
-  mutate(GRADO_SATISF = as.numeric(as.character(GRADO_SATISF)))
-
+# (Ya no hace falta hacer as.numeric ni as.factor, sale perfecto de serie)
 # ------------------------------------------------------------------------------
 # OTROS MÉTODOS TESTEADOS POR IRIS (Comentados para el historial del proyecto)
 # ------------------------------------------------------------------------------
@@ -55,6 +54,11 @@ datos_imputados <- datos_imputados %>%
 # ==============================================================================
 # Pegamos el dataset a nuestros identificadores y variable objetivo original
 datos_finales <- bind_cols(target_info, datos_imputados)
+
+# Ajuste final para cuadrar con la memoria de Frida y evitar colinealidad:
+datos_finales <- datos_finales %>%
+  select(-any_of(c("AÑO", "MES", "MIEMV", "DESTESP", "GASTO_PAQ", "PROVDEST"))) %>%
+  mutate(LOG_GASTOFI_TOTAL = log1p(GASTOFI_TOTAL))
 
 # Sanity check: Debería salir todo a 0, EXCEPTO los 1509 NAs de GASTOFI_TOTAL
 colSums(is.na(datos_finales))
