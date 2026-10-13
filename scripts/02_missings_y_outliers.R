@@ -30,12 +30,11 @@ datos_features <- datos %>%
     GRADO_SATISF = as.numeric(GRADO_SATISF)
   )
 # ------------------------------------------------------------------------------
-# MÉTODO: MICE con PMM (Predictive Mean Matching)
+# MÉTODO: MICE con Random Forest (Inmune a outliers y preserva varianza)
 # ------------------------------------------------------------------------------
 set.seed(123)
-# PMM es robusto a outliers, copia valores reales (enteros) y no deja NAs
-imputacion_mice <- mice(datos_features, m = 1, method = "pmm", printFlag = FALSE)
-datos_imputados <- complete(imputacion_mice, 1)
+imputacion_mice_rf <- mice(datos_features, m = 1, method = "rf", printFlag = FALSE)
+datos_imputados <- complete(imputacion_mice_rf, 1)
 
 # (Ya no hace falta hacer as.numeric ni as.factor, sale perfecto de serie)
 # ------------------------------------------------------------------------------

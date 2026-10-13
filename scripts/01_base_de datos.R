@@ -32,9 +32,6 @@ datos_limpios <- datos %>%
   # Conversión a factores (ignorando IDs)
   mutate(across(where(is.character) & !c(ID, df_type), as.factor))
 
-#Nueva variable del gasto
-datos_limpios$LOG_GAST_OF_TOTAL <- log(datos_limpios$GASTOFI_TOTAL)
-
 # Comprobación de missings restantes (NAs reales a tratar)
 colSums(is.na(datos_limpios))
 
