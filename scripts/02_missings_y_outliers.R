@@ -21,7 +21,7 @@ datos <- read_csv("data/processed/datos_limpios.csv") %>%
 # ==============================================================================
 # Dejamos todas las variables en su formato original y limpiamos la etiqueta de Frida
 datos_features <- datos %>% 
-  select(-GASTOFI_TOTAL, -ID, -df_type) %>%
+  select(-LOG_GAST_OF_TOTAL, -GASTOFI_TOTAL, -ID, -df_type) %>%
   mutate(
     # Convertimos los "NS/NC" en verdaderos vacíos (NA) matemáticos
     GRADO_SATISF = na_if(as.character(GRADO_SATISF), "NS/NC"),
