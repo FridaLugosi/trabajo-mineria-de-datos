@@ -15,7 +15,7 @@ datos <- bind_rows(train, test)
 
 # 2. Data Wrangling (Limpieza estructural y tipos)
 datos_limpios <- datos %>%
-  select(-c(ANYO, MES, MIEMV)) %>%
+  select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ)) %>%
   mutate(
     # Imputación de NAs estructurales
     across(
@@ -26,7 +26,6 @@ datos_limpios <- datos %>%
     across(starts_with("ACTI_"), ~replace_na(.x, "No")),
     across(starts_with("VIAJA_"), ~replace_na(as.character(.x), "No aplica")),
     across(c(NIVELEST, RELAECON), ~replace_na(as.character(.x), "No aplica")),
-    GASTO_PAQ = replace_na(GASTO_PAQ, "No aplica"),
     PAQUETE = replace_na(PAQUETE, "No aplica")
   ) %>%
   # Conversión a factores (ignorando IDs)
@@ -34,6 +33,8 @@ datos_limpios <- datos %>%
 
 #Nueva variable del gasto
 datos_limpios$LOG_GAST_OF_TOTAL <- log(datos_limpios$GASTOFI_TOTAL)
+
+datos_limpios$CCAA_RESIDENCIA <- factor(datos_limpios$CCAA_RESIDENCIA)
 
 # Comprobación de missings restantes (NAs reales a tratar)
 colSums(is.na(datos_limpios))
