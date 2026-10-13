@@ -17,19 +17,18 @@ datos <- bind_rows(train, test)
 datos_limpios <- datos %>%
   select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ)) %>%
   mutate(
-    # Imputación de NAs estructurales
+    # Imputación de NAs estructurales (Forzando as.character para evitar errores de tipo)
     across(
       c(starts_with("PAQ_"), starts_with("PAGO_"), starts_with("PPAL_"), 
         starts_with("ANT_"), starts_with("RESERV_"), LOW_COST, AVE, NESTR_PPAL, SITPROF), 
-      ~replace_na(.x, "No aplica")
+      ~replace_na(as.character(.x), "No aplica")
     ),
-    across(starts_with("ACTI_"), ~replace_na(.x, "No")),
+    across(starts_with("ACTI_"), ~replace_na(as.character(.x), "No")),
     across(starts_with("VIAJA_"), ~replace_na(as.character(.x), "No aplica")),
     across(c(NIVELEST, RELAECON), ~replace_na(as.character(.x), "No aplica")),
-    PAQUETE = replace_na(PAQUETE, "No aplica")
+    PAQUETE = replace_na(as.character(PAQUETE), "No aplica")
   ) %>%
-  # Conversión a factores (ignorando IDs)
-  mutate(across(where(is.character) & !c(ID, df_type), as.factor))
+  mutate(across(where(is.character) & !any_of(c("ID", "df_type")), as.factor))
 
 #Nueva variable del gasto
 datos_limpios$LOG_GAST_OF_TOTAL <- log(datos_limpios$GASTOFI_TOTAL)
