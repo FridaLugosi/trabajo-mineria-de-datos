@@ -1,76 +1,15 @@
-{\rtf1\ansi\ansicpg1252\cocoartf2709
-\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica-Bold;\f1\fswiss\fcharset0 Helvetica;\f2\fswiss\fcharset0 Helvetica-Oblique;
-\f3\froman\fcharset0 Times-Bold;}
-{\colortbl;\red255\green255\blue255;\red0\green0\blue0;}
-{\*\expandedcolortbl;;\cssrgb\c0\c0\c0;}
-{\*\listtable{\list\listtemplateid1\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat1\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid1\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid1}
-{\list\listtemplateid2\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat1\levelspace360\levelindent0{\*\levelmarker \{disc\}}{\leveltext\leveltemplateid101\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat1\levelspace360\levelindent0{\*\levelmarker \{circle\}}{\leveltext\leveltemplateid102\'01\uc0\u9702 ;}{\levelnumbers;}\fi-360\li1440\lin1440 }{\listname ;}\listid2}}
-{\*\listoverridetable{\listoverride\listid1\listoverridecount0\ls1}{\listoverride\listid2\listoverridecount0\ls2}}
-\paperw11900\paperh16840\margl1440\margr1440\vieww12820\viewh13560\viewkind0
-\deftab720
-\pard\pardeftab720\sa240\partightenfactor0
+Redundancia escalar: Se eliminó Miembros del viaje por ser la suma exacta de Miembros del viaje < 15 años y Miembros del viaje ≥ 15 años.
+Multicolinealidad y asociación:
+	•	DestEsp: Se eliminó tras analizar la asociación mediante la V de Cramér, ya que la variable PAISDEST aporta la misma información con mayor nivel de detalle.
+	•	GASTO_PAQ: Se descartó debido a que la presencia de la variable PAQUETE ya determina inequívocamente el registro de dicho gasto, generando información redundante.
+Reducción de cardinalidad: Aunque la provincia de destino mostró un alto tamaño del efecto en la exploración, se optó por trabajar con la Comunidad Autónoma de destino para evitar los problemas derivados de un alto número de niveles.
+Saltos de cuestionario: Los valores atípicos/nulos provienen del diseño de la encuesta (respuestas negativas a preguntas filtro que omiten las preguntas subsiguientes). Se reetiquetaron los NA como "No aplica" en:
+	◦	Variables con prefijos: PAQ_*, PAGO_*, PPAL_*, ANT_* y RESERV_*.
+	◦	Variables individuales: LOW_COST, AVE, NESTR_PPAL, SITPROF y PAQUETE.
+Nulos condicionados por edad: En Relación con la actividad económica y Nivel de estudios, los NA corresponden a observaciones de individuos menores de 15 años (quienes aún no han finalizado la educación obligatoria). Se recategorizaron explícitamente para reflejar esta condición.
 
-\f0\b\fs26 \cf0 \expnd0\expndtw0\kerning0
-\outl0\strokewidth0 \strokec2 Variables sin varianza:
-\f1\b0  Se eliminaron las columnas A\'f1o y Mes al contener un \'fanico valor constante en todo el dataset.\
 
-\f0\b Redundancia escalar:
-\f1\b0  Se elimin\'f3 Miembros del viaje por ser la suma exacta de Miembros del viaje < 15 a\'f1os y Miembros del viaje \uc0\u8805  15 a\'f1os.\
+Tipificado de datos: La variable CCAA de residencia se convirtió a tipo factor (categórica), ya que venía codificada numéricamente por defecto.
+Normalización de distribución: Se creó la variable log(gastooficialtotal) mediante transformación logarítmica para responder a los supuestos de normalidad requeridos por ciertos algoritmos de modelado. Aunque se mantiene la original para los modelos que no requieren normalidad.
 
-\f0\b Multicolinealidad y asociaci\'f3n:
-\f1\b0 \
-\pard\tx220\tx720\pardeftab720\li720\fi-720\sa240\partightenfactor0
-\ls1\ilvl0
-\f0\b \cf0 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
-\outl0\strokewidth0 \strokec2 DestEsp:
-\f1\b0  Se elimin\'f3 tras analizar la asociaci\'f3n mediante la V de Cram\'e9r, ya que la variable PAISDEST aporta la misma informaci\'f3n con mayor nivel de detalle.\
-\ls1\ilvl0
-\f0\b \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u8226 	}\expnd0\expndtw0\kerning0
-\outl0\strokewidth0 \strokec2 GASTO_PAQ:
-\f1\b0  Se descart\'f3 debido a que la presencia de la variable PAQUETE ya determina inequ\'edvocamente el registro de dicho gasto, generando informaci\'f3n redundante.\
-\pard\pardeftab720\sa240\partightenfactor0
-
-\f0\b \cf0 Reducci\'f3n de cardinalidad:
-\f1\b0  Aunque la provincia de destino mostr\'f3 un alto tama\'f1o del efecto en la exploraci\'f3n, se opt\'f3 por trabajar con la 
-\f0\b Comunidad Aut\'f3noma de destino
-\f1\b0  para evitar los problemas derivados de un alto n\'famero de niveles.\
-
-\f0\b Saltos de cuestionario:
-\f1\b0  Los valores at\'edpicos/nulos provienen del dise\'f1o de la encuesta (respuestas negativas a preguntas filtro que omiten las preguntas subsiguientes). Se reetiquetaron los NA como 
-\f0\b "No aplica"
-\f1\b0  en:\
-\pard\tx940\tx1440\pardeftab720\li1440\fi-1440\sa240\partightenfactor0
-\ls2\ilvl1\cf0 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u9702 	}\expnd0\expndtw0\kerning0
-\outl0\strokewidth0 \strokec2 Variables con prefijos: PAQ_*, PAGO_*, PPAL_*, ANT_* y RESERV_*.\
-\ls2\ilvl1\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	\uc0\u9702 	}\expnd0\expndtw0\kerning0
-\outl0\strokewidth0 \strokec2 Variables individuales: LOW_COST, AVE, NESTR_PPAL, SITPROF y PAQUETE.\
-\pard\pardeftab720\partightenfactor0
-
-\f0\b \cf0 \strokec2 Nulos condicionados por edad:
-\f1\b0  En 
-\f2\i Relaci\'f3n con la actividad econ\'f3mica
-\f1\i0  y 
-\f2\i Nivel de estudios
-\f1\i0 , los NA corresponden a observaciones de individuos menores de 15 a\'f1os (quienes a\'fan no han finalizado la educaci\'f3n obligatoria). Se recategorizaron expl\'edcitamente para reflejar esta condici\'f3n.\
-\
-\
-\pard\pardeftab720\sa240\partightenfactor0
-
-\f0\b \cf0 \strokec2 Tipificado de datos:
-\f1\b0  La variable CCAA de residencia se convirti\'f3 a tipo 
-\f0\b factor (categ\'f3rica)
-\f1\b0 , ya que ven\'eda codificada num\'e9ricamente por defecto.\
-
-\f0\b Normalizaci\'f3n de distribuci\'f3n:
-\f1\b0  Se cre\'f3 la variable log(gastooficialtotal) mediante transformaci\'f3n logar\'edtmica para responder a los supuestos de normalidad requeridos por ciertos algoritmos de modelado. Aunque se mantiene la original para los modelos que no requieren normalidad.\
-\
-\pard\pardeftab720\partightenfactor0
-
-\f0\b \cf0 \strokec2 Conservaci\'f3n de at\'edpicos:
-\f1\b0  Se decidi\'f3 mantener todos los valores at\'edpicos sin modificaci\'f3n, tras confirmar que corresponden a observaciones extremas reales del fen\'f3meno analizado y no a errores de captura o medici\'f3n.\
-\pard\pardeftab720\partightenfactor0
-
-\f3\b \cf0 \strokec2 \
-\
-2 ,modelos uno por extranjero y otro nacional.\
-}
+Conservación de atípicos: Se decidió mantener todos los valores atípicos sin modificación, tras confirmar que corresponden a observaciones extremas reales del fenómeno analizado y no a errores de captura o medición.
