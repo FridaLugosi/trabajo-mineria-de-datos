@@ -31,8 +31,10 @@ datos_limpios <- datos %>%
   mutate(across(where(is.character) & !any_of(c("ID", "df_type")), as.factor))
 
 #Nueva variable del gasto
-datos_limpios$LOG_GAST_OF_TOTAL <- log(datos_limpios$GASTOFI_TOTAL)
-
+datos_limpios <- datos_limpios %>%
+  mutate(
+    LOG_GAST_OF_TOTAL = if_else(df_type == "train", log1p(GASTOFI_TOTAL), NA_real_)
+  )
 datos_limpios$CCAA_RESIDENCIA <- factor(datos_limpios$CCAA_RESIDENCIA)
 
 # Comprobación de missings restantes (NAs reales a tratar)
