@@ -23,7 +23,7 @@ datos_limpios <- datos %>%
         starts_with("ANT_"), starts_with("RESERV_"), LOW_COST, AVE, NESTR_PPAL, SITPROF), 
       ~replace_na(as.character(.x), "No aplica")
     ),
-    across(starts_with("ACTI_"), ~replace_na(as.character(.x), "No")),
+    across(starts_with("ACTI_"), ~replace_na(as.character(.x), "No aplica")),
     across(starts_with("VIAJA_"), ~replace_na(as.character(.x), "No aplica")),
     across(c(NIVELEST, RELAECON), ~replace_na(as.character(.x), "No aplica")),
     PAQUETE = replace_na(as.character(PAQUETE), "No aplica")
@@ -36,6 +36,8 @@ datos_limpios <- datos_limpios %>%
     LOG_GAST_OF_TOTAL = if_else(df_type == "train", log1p(GASTOFI_TOTAL), NA_real_)
   )
 datos_limpios$CCAA_RESIDENCIA <- factor(datos_limpios$CCAA_RESIDENCIA)
+
+
 
 # Comprobación de missings restantes (NAs reales a tratar)
 colSums(is.na(datos_limpios))
