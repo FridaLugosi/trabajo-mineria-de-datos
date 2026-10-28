@@ -8,15 +8,9 @@ test  <- read_csv("data/raw/test.csv") %>% mutate(df_type = "test")
 
 datos <- bind_rows(train, test)
 
-# Exploración rápida (descomentar si es necesario)
-# sum(duplicated(datos))
-# table(datos$df_type)
-# colSums(is.na(datos))
-
 # 2. Data Wrangling (Limpieza estructural y tipos)
 datos_limpios <- datos %>%
   mutate(
-    # Imputación de NAs estructurales (Forzando as.character para evitar errores de tipo)
     across(
       c(starts_with("PAQ_"), LOW_COST, AVE, NESTR_PPAL, SITPROF, PAQUETE, GASTO_PAQ), 
       ~replace_na(as.character(.x), "No aplica")
@@ -31,21 +25,21 @@ datos_limpios <- datos_limpios %>%
   mutate(
     es_trabajo = TIPOVIAJ %in% c("Trabajo", "Desplazamiento al centro de trabajo"),
     es_estudio = TIPOVIAJ == "Estudio",
-
+    
     PAGO_ALOJA = case_when(
-    !is.na(PAGO_ALOJA)           ~ as.character(PAGO_ALOJA),
-    es_estudio                    ~ "No preguntado",
-    !es_trabajo                   ~ "No aplica (viaje no laboral)",
-    GASTO_ALOJA == "No"          ~ "No aplica (sin gasto)",
-  ),
-  across(
-    c(PAGO_TRANS, PAGO_MANUT),
-    ~ case_when(
-      !is.na(.x)    ~ as.character(.x),
-      es_estudio     ~ "No preguntado",
-      !es_trabajo    ~ "No aplica (viaje no laboral)",
+      !is.na(PAGO_ALOJA)           ~ as.character(PAGO_ALOJA),
+      es_estudio                    ~ "No preguntado",
+      !es_trabajo                   ~ "No aplica (viaje no laboral)",
+      GASTO_ALOJA == "No"          ~ "No aplica (sin gasto)",
+    ),
+    across(
+      c(PAGO_TRANS, PAGO_MANUT),
+      ~ case_when(
+        !is.na(.x)    ~ as.character(.x),
+        es_estudio     ~ "No preguntado",
+        !es_trabajo    ~ "No aplica (viaje no laboral)",
+      )
     )
-  )
   ) %>%
   select(-es_trabajo, -es_estudio)
 
@@ -65,7 +59,7 @@ alojamientos_no_mercado <- c(
   "Viviendas de uso compartido (multipropiedad)"
 )
 
-datos <- datos_limpios %>%
+datos_limpios <- datos_limpios %>%
   mutate(
     f_trabajo   = TIPOVIAJ == "Desplazamiento al centro de trabajo" ,
     f_paquete   = PAQUETE %in% "Sí",
@@ -74,7 +68,9 @@ datos <- datos_limpios %>%
     f_paq_tr    = PAQ_TRANSP %in% "Sí",
     f_paq_al    = PAQ_ALOJA %in% "Sí",
     f_coche     = TRANSPRIN %in% "Automóvil u otros vehículos particulares propios o cedidos",
-    f_nomercado = ALOJAPRIN %in% alojamientos_no_mercado
+    f_nomercado = ALOJAPRIN %in% alojamientos_no_mercado,
+    f_salud = MOTIV == "Tratamiento de salud"
+
   ) %>%
   mutate(
     across(
@@ -119,21 +115,17 @@ datos <- datos_limpios %>%
       f_paq_al & f_nomercado  ~ LAB_NOMERCADO,
       !f_paq_al               ~ LAB_NO_PAQ,
       TRUE                    ~ NA_character_
-    )
+    ),
     across(
-    starts_with("ACTI_"),
-    ~ case_when(
-      !is.na(.x) ~ as.character(.x),
-      f_trabajo  ~ LAB_TRABAJO,
-      f_salud    ~ "No aplica (tratamiento de salud)"
+      starts_with("ACTI_"),
+      ~ case_when(
+        !is.na(.x) ~ as.character(.x),
+        f_trabajo  ~ LAB_TRABAJO,
+        f_salud    ~ "No aplica (tratamiento de salud)"
+      )
     )
-  )
-
   ) %>%
   select(-starts_with("f_"))
-
-f_salud = startsWith(as.character(MOTIV), "Tratamiento de salud"),
-
 
 #Nueva variable del gasto
 datos_limpios <- datos_limpios %>%
@@ -142,11 +134,8 @@ datos_limpios <- datos_limpios %>%
   )
 datos_limpios$CCAA_RESIDENCIA <- factor(datos_limpios$CCAA_RESIDENCIA)
 
-
-#revisar VIAJE_004416 
-
 datos_limpios_conTODAS <- datos_limpios
-datos_limpios_sin <- datos_limpios %>% select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ, GRADO_SATISF, FIDELIDAD_TEST))
+datos_limpios_sin <- datos_limpios %>% select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ, GRADO_SATISF, FIDELIDAD_DEST))
 
 
 # Comprobación de missings restantes (NAs reales a tratar)
