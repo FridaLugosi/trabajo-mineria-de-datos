@@ -23,7 +23,7 @@ datos_limpios <- datos %>%
     ),
     across(starts_with("ACTI_"), ~replace_na(as.character(.x), "No aplica")),
     across(starts_with("VIAJA_"), ~replace_na(as.character(.x), "No aplica")),
-    across(c(NIVELEST, RELAECON), ~replace_na(as.character(.x), "No aplica")),
+    across(c(NIVELEST, RELAECON), ~replace_na(as.character(.x), "No aplica (menor de 16)")),
   ) %>%
   mutate(across(where(is.character) & !any_of(c("ID", "df_type")), as.factor))
 
@@ -33,17 +33,19 @@ datos_limpios <- datos_limpios %>%
     es_estudio = TIPOVIAJ == "Estudio",
 
     PAGO_ALOJA = case_when(
-      is.na(PAGO_ALOJA) & !es_estudio & GASTO_ALOJA == "No" ~ "No aplica (sin gasto)",
-      TRUE ~ as.character(PAGO_ALOJA)
-    ),
-    across(
-      c(PAGO_ALOJA, PAGO_TRANS, PAGO_MANUT),
-      ~ case_when(
-        !is.na(.x)   ~ as.character(.x),           
-        es_estudio   ~ "No preguntado",
-        !es_trabajo  ~ "No aplica (viaje no laboral)",
-      )
+    !is.na(PAGO_ALOJA)           ~ as.character(PAGO_ALOJA),
+    es_estudio                    ~ "No preguntado",
+    !es_trabajo                   ~ "No aplica (viaje no laboral)",
+    GASTO_ALOJA == "No"          ~ "No aplica (sin gasto)",
+  ),
+  across(
+    c(PAGO_TRANS, PAGO_MANUT),
+    ~ case_when(
+      !is.na(.x)    ~ as.character(.x),
+      es_estudio     ~ "No preguntado",
+      !es_trabajo    ~ "No aplica (viaje no laboral)",
     )
+  )
   ) %>%
   select(-es_trabajo, -es_estudio)
 
@@ -63,9 +65,9 @@ alojamientos_no_mercado <- c(
   "Viviendas de uso compartido (multipropiedad)"
 )
 
-datos <- datos %>%
+datos <- datos_limpios %>%
   mutate(
-    f_trabajo   = is.na(PAQUETE),
+    f_trabajo   = TIPOVIAJ == "Desplazamiento al centro de trabajo" ,
     f_paquete   = PAQUETE %in% "Sí",
     f_ppal_tr   = PPAL_TRANSP_PAQ %in% "Sí",
     f_ppal_al   = PPAL_ALOJA_PAQ %in% "Sí",
@@ -118,8 +120,19 @@ datos <- datos %>%
       !f_paq_al               ~ LAB_NO_PAQ,
       TRUE                    ~ NA_character_
     )
+    across(
+    starts_with("ACTI_"),
+    ~ case_when(
+      !is.na(.x) ~ as.character(.x),
+      f_trabajo  ~ LAB_TRABAJO,
+      f_salud    ~ "No aplica (tratamiento de salud)"
+    )
+  )
+
   ) %>%
   select(-starts_with("f_"))
+
+f_salud = startsWith(as.character(MOTIV), "Tratamiento de salud"),
 
 
 #Nueva variable del gasto
@@ -133,7 +146,7 @@ datos_limpios$CCAA_RESIDENCIA <- factor(datos_limpios$CCAA_RESIDENCIA)
 #revisar VIAJE_004416 
 
 datos_limpios_conTODAS <- datos_limpios
-datos_limpios_sin <- select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ))
+datos_limpios_sin <- datos_limpios %>% select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ, GRADO_SATISF, FIDELIDAD_TEST))
 
 
 # Comprobación de missings restantes (NAs reales a tratar)
