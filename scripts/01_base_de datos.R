@@ -19,13 +19,12 @@ datos_limpios <- datos %>%
     # Imputación de NAs estructurales (Forzando as.character para evitar errores de tipo)
     across(
       c(starts_with("PAQ_"), starts_with("PAGO_"), starts_with("PPAL_"), 
-        starts_with("ANT_"), starts_with("RESERV_"), LOW_COST, AVE, NESTR_PPAL, SITPROF), 
+        starts_with("ANT_"), starts_with("RESERV_"), LOW_COST, AVE, NESTR_PPAL, SITPROF, PAQUETE), 
       ~replace_na(as.character(.x), "No aplica")
     ),
     across(starts_with("ACTI_"), ~replace_na(as.character(.x), "No aplica")),
     across(starts_with("VIAJA_"), ~replace_na(as.character(.x), "No aplica")),
     across(c(NIVELEST, RELAECON), ~replace_na(as.character(.x), "No aplica")),
-    PAQUETE = replace_na(as.character(PAQUETE), "No aplica")
   ) %>%
   mutate(across(where(is.character) & !any_of(c("ID", "df_type")), as.factor))
 
@@ -38,12 +37,16 @@ datos_limpios$CCAA_RESIDENCIA <- factor(datos_limpios$CCAA_RESIDENCIA)
 
 
 datos_limpios_conTODAS <- datos_limpios
-datos_limpios_sin <- select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ))x
+datos_limpios_sin <- select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ))
 
 
 # Comprobación de missings restantes (NAs reales a tratar)
 colSums(is.na(datos_limpios))
 
 # 3. Exportación
-write_csv(datos_limpios, "data/processed/datos_limpios.csv")
-message("Datos limpios exportados a data/processed/datos_limpios.csv")
+write_csv(datos_limpios, "data/processed/datos_limpios_conTODAS.csv")
+message("Datos limpios exportados a data/processed/datos_limpios_conTODAS.csv")
+write_csv(datos_limpios, "data/processed/datos_limpios_sin.csv")
+message("Datos limpios exportados a data/processed/datos_limpios_sin.csv")
+
+
