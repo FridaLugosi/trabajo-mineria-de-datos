@@ -15,7 +15,6 @@ datos <- bind_rows(train, test)
 
 # 2. Data Wrangling (Limpieza estructural y tipos)
 datos_limpios <- datos %>%
-  select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ)) %>%
   mutate(
     # Imputación de NAs estructurales (Forzando as.character para evitar errores de tipo)
     across(
@@ -37,6 +36,9 @@ datos_limpios <- datos_limpios %>%
   )
 datos_limpios$CCAA_RESIDENCIA <- factor(datos_limpios$CCAA_RESIDENCIA)
 
+
+datos_limpios_conTODAS <- datos_limpios
+datos_limpios_sin <- select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ))x
 
 
 # Comprobación de missings restantes (NAs reales a tratar)
