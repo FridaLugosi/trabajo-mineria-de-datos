@@ -48,8 +48,83 @@ datos_limpios <- datos_limpios %>%
   ) %>%
   select(-es_trabajo, -es_estudio)
 
-# Check: no NAs should remain
-colSums(is.na(datos[c("PAGO_ALOJA", "PAGO_TRANS", "PAGO_MANUT")]))
+library(dplyr)
+
+# Run this BEFORE recoding PAQUETE, PAQ_TRANSP, PAQ_ALOJA or PPAL_*_PAQ,
+# because the rules use the original NAs and values of those columns.
+
+LAB_TRABAJO   <- "No aplica (desplazamiento al trabajo)"
+LAB_PAQ_INCL  <- "No aplica (incluido en paquete)"
+LAB_COCHE     <- "No aplica (vehículo propio)"
+LAB_NOMERCADO <- "No aplica (alojamiento no de mercado)"
+LAB_SIN_PAQ   <- "No aplica (sin paquete)"
+LAB_PAQ_SINP  <- "No aplica (paquete sin componente principal)"
+LAB_NO_PAQ    <- "No aplica (no incluido en paquete)"
+
+alojamientos_no_mercado <- c(
+  "Vivienda en propiedad",
+  "Viviendas de familiares, amigos o empresa cedidas gratuitamente",
+  "Otros alojamientos no de mercado",
+  "Viviendas de uso compartido (multipropiedad)"
+)
+
+datos <- datos %>%
+  mutate(
+    f_trabajo   = is.na(PAQUETE),
+    f_paquete   = PAQUETE %in% "Sí",
+    f_ppal_tr   = PPAL_TRANSP_PAQ %in% "Sí",
+    f_ppal_al   = PPAL_ALOJA_PAQ %in% "Sí",
+    f_paq_tr    = PAQ_TRANSP %in% "Sí",
+    f_paq_al    = PAQ_ALOJA %in% "Sí",
+    f_coche     = TRANSPRIN %in% "Automóvil u otros vehículos particulares propios o cedidos",
+    f_nomercado = ALOJAPRIN %in% alojamientos_no_mercado
+  ) %>%
+  mutate(
+    across(
+      c(ANT_TRANSP, RESERV_TRANSP),   # Transport: own vehicle, or transport is the main part of a package
+      ~ case_when(
+        !is.na(.x) ~ as.character(.x),
+        f_trabajo  ~ LAB_TRABAJO,
+        f_ppal_tr  ~ LAB_PAQ_INCL,
+        f_coche    ~ LAB_COCHE,
+        TRUE       ~ NA_character_
+      )
+    ),
+    across(
+      c(ANT_ALOJA, RESERV_ALOJA),     # Lodging: non-market lodging, or lodging is the main part of a package
+      ~ case_when(
+        !is.na(.x)    ~ as.character(.x),
+        f_trabajo     ~ LAB_TRABAJO,
+        f_ppal_al     ~ LAB_PAQ_INCL,
+        f_nomercado   ~ LAB_NOMERCADO,
+        TRUE          ~ NA_character_
+      )
+    ),
+    across(
+      c(ANT_PAQ, RESERV_PAQ),
+      ~ case_when(
+        !is.na(.x)                        ~ as.character(.x),
+        f_trabajo                         ~ LAB_TRABAJO,
+        !f_paquete                        ~ LAB_SIN_PAQ,
+        f_paquete & !f_ppal_tr & !f_ppal_al ~ LAB_PAQ_SINP,
+        TRUE                              ~ NA_character_
+      )
+    ),
+    PPAL_TRANSP_PAQ = case_when(
+      !is.na(PPAL_TRANSP_PAQ) ~ as.character(PPAL_TRANSP_PAQ),
+      f_trabajo               ~ LAB_TRABAJO,
+      !f_paq_tr               ~ LAB_NO_PAQ,
+      TRUE                    ~ NA_character_
+    ),
+    PPAL_ALOJA_PAQ = case_when(
+      !is.na(PPAL_ALOJA_PAQ)  ~ as.character(PPAL_ALOJA_PAQ),
+      f_trabajo               ~ LAB_TRABAJO,
+      f_paq_al & f_nomercado  ~ LAB_NOMERCADO,
+      !f_paq_al               ~ LAB_NO_PAQ,
+      TRUE                    ~ NA_character_
+    )
+  ) %>%
+  select(-starts_with("f_"))
 
 
 #Nueva variable del gasto
