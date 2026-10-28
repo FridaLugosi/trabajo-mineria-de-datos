@@ -60,6 +60,8 @@ datos_limpios <- datos_limpios %>%
 datos_limpios$CCAA_RESIDENCIA <- factor(datos_limpios$CCAA_RESIDENCIA)
 
 
+#revisar VIAJE_004416 
+
 datos_limpios_conTODAS <- datos_limpios
 datos_limpios_sin <- select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ))
 
