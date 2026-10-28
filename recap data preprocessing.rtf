@@ -17,6 +17,8 @@ PAGO_ALOJA blank, GASTO_ALOJA = “Sí”, non-work trip: “No aplica (viaje no
 PAGO_TRANS and PAGO_MANUT blank, non-work trip: “No aplica (viaje no laboral)”. This includes the 86 rows with GASTO_TRANS = “No”.
 Estudio rows: “No preguntado”.
 
+Para las variabes de actividad se ha puesto como no aplica para la gente que el motivo es trabajo o por salud.
+
 Tipificado de datos: La variable CCAA de residencia se convirtió a tipo factor (categórica), ya que venía codificada numéricamente por defecto.
 Normalización de distribución: Se creó la variable log(gastooficialtotal) mediante transformación logarítmica para responder a los supuestos de normalidad requeridos por ciertos algoritmos de modelado. Aunque se mantiene la original para los modelos que no requieren normalidad.
 
