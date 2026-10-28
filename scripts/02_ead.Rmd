@@ -148,6 +148,10 @@ Quitaremos la variable DestEsp ya que esta información nos la devuelve la varia
 PAQUETE y GASTO_PAQ tienen una relación perfecta ($V = 1.00$). La presencia de paquete turístico implica inequívocamente la existencia/registro de gasto en paquete, aportando exactamente la misma información.
 Se observa con este análisis que quien realiza gasto en alojamiento tiende a seguir el mismo patrón de antelación y canal de reserva según el tipo de alojamiento seleccionado.
 
+
+
+##Pruebas EXTRA de relaciones entre variables
+
 ```{r}
 resumen_na <- d %>%
   group_by(MOTIV) %>%
@@ -158,4 +162,82 @@ resumen_na <- d %>%
   )
 
 d <- datos[,c("MOTIV","GRADO_SATISF")]
+
+e <- datos %>% select(ALOJAPRIN,PAGO_ALOJA,GASTO_ALOJA) %>% group_by(ALOJAPRIN,PAGO_ALOJA,GASTO_ALOJA) %>%summarise (total =n())
+
+detailed_table <- datos %>%
+  group_by(MOTIV, TIPOVIAJ) %>%
+  summarise(
+    Total_Trips = n(),
+    
+    # Accommodation expense breakdown
+    Gasto_Aloja_Si = sum(GASTO_ALOJA == "Sí", na.rm = TRUE),
+    Gasto_Aloja_No = sum(GASTO_ALOJA == "No", na.rm = TRUE),
+    Pago_Aloja_Empresa = sum(PAGO_ALOJA == "Empresa", na.rm = TRUE),
+    Pago_Aloja_Informante = sum(PAGO_ALOJA == "Informante", na.rm = TRUE),
+    Pago_Aloja_Ambos = sum(PAGO_ALOJA == "Empresa e informante", na.rm = TRUE),
+    Pago_Aloja_NA = sum(is.na(PAGO_ALOJA)),
+    
+    # Transport expense breakdown
+    Gasto_Trans_Si = sum(GASTO_TRANS == "Sí", na.rm = TRUE),
+    Gasto_Trans_No = sum(GASTO_TRANS == "No", na.rm = TRUE),
+    Pago_Trans_Empresa = sum(PAGO_TRANS == "Empresa", na.rm = TRUE),
+    Pago_Trans_Informante = sum(PAGO_TRANS == "Informante", na.rm = TRUE),
+    Pago_Trans_Ambos = sum(PAGO_TRANS == "Empresa e informante", na.rm = TRUE),
+    Pago_Trans_NA = sum(is.na(PAGO_TRANS)),
+    .groups = "drop"
+  )
+
+# 3. High-Level Category Summary Table (Personal vs. Work vs. Commuting)
+category_summary <- datos %>%
+  mutate(
+    Category = case_when(
+      TIPOVIAJ == "Trabajo" ~ "Trabajo / Business",
+      TIPOVIAJ == "Desplazamiento al centro de trabajo" ~ "Commuting / Desplazamiento",
+      TRUE ~ "Personal / Leisure"
+    )
+  ) %>%
+  group_by(Category) %>%
+  summarise(
+    Total_Trips = n(),
+    
+    # Accommodation
+    Gasto_Aloja_Si = sum(GASTO_ALOJA == "Sí", na.rm = TRUE),
+    Gasto_Aloja_No = sum(GASTO_ALOJA == "No", na.rm = TRUE),
+    Pago_Aloja_Empresa = sum(PAGO_ALOJA == "Empresa", na.rm = TRUE),
+    Pago_Aloja_Informante = sum(PAGO_ALOJA == "Informante", na.rm = TRUE),
+    Pago_Aloja_Ambos = sum(PAGO_ALOJA == "Empresa e informante", na.rm = TRUE),
+    Pago_Aloja_NA = sum(is.na(PAGO_ALOJA)),
+    
+    # Transport
+    Gasto_Trans_Si = sum(GASTO_TRANS == "Sí", na.rm = TRUE),
+    Gasto_Trans_No = sum(GASTO_TRANS == "No", na.rm = TRUE),
+    Pago_Trans_Empresa = sum(PAGO_TRANS == "Empresa", na.rm = TRUE),
+    Pago_Trans_Informante = sum(PAGO_TRANS == "Informante", na.rm = TRUE),
+    Pago_Trans_Ambos = sum(PAGO_TRANS == "Empresa e informante", na.rm = TRUE),
+    Pago_Trans_NA = sum(is.na(PAGO_TRANS)),
+    .groups = "drop"
+  )
+
+acti <- datos %>% select(starts_with("ACTI_"))
+
+# 1) All-or-none: should show only 0 and 26
+table(rowSums(is.na(acti)))
+
+# 2) NA share by motive: "Tratamiento de salud" should be 100%
+datos %>%
+  mutate(acti_na = if_all(starts_with("ACTI_"), is.na)) %>%
+  filter(TIPOVIAJ != "Desplazamiento al centro de trabajo") %>%
+  group_by(MOTIV) %>%
+  summarise(n = n(), n_na = sum(acti_na), pct = round(100 * mean(acti_na), 1)) %>%
+  arrange(desc(pct))
+
+# 3) Residual after removing commuting and health
+datos %>%
+  filter(if_all(starts_with("ACTI_"), is.na),
+         TIPOVIAJ != "Desplazamiento al centro de trabajo",
+         !startsWith(as.character(MOTIV), "Tratamiento de salud")) %>%
+  count(MOTIV, sort = TRUE) 
 ```
+
+
