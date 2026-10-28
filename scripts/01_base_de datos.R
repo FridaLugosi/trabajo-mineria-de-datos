@@ -47,10 +47,6 @@ datos_limpios <- datos_limpios %>%
   ) %>%
   select(-es_trabajo, -es_estudio)
 
-library(dplyr)
-
-# Run this BEFORE recoding PAQUETE, PAQ_TRANSP, PAQ_ALOJA or PPAL_*_PAQ,
-# because the rules use the original NAs and values of those columns.
 
 LAB_TRABAJO   <- "No aplica (desplazamiento al trabajo)"
 LAB_PAQ_INCL  <- "No aplica (incluido en paquete)"
