@@ -19,7 +19,7 @@ datos_limpios <- datos %>%
     # Imputación de NAs estructurales (Forzando as.character para evitar errores de tipo)
     across(
       c(starts_with("PAQ_"), starts_with("PPAL_"), 
-        starts_with("ANT_"), starts_with("RESERV_"), LOW_COST, AVE, NESTR_PPAL, SITPROF, PAQUETE), 
+        starts_with("ANT_"), starts_with("RESERV_"), LOW_COST, AVE, NESTR_PPAL, SITPROF, PAQUETE, GASTO_PAQ), 
       ~replace_na(as.character(.x), "No aplica")
     ),
     across(starts_with("ACTI_"), ~replace_na(as.character(.x), "No aplica")),
