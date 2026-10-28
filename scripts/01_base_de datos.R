@@ -132,8 +132,15 @@ datos_limpios <- datos_limpios %>%
   mutate(
     LOG_GAST_OF_TOTAL = if_else(df_type == "train", log1p(GASTOFI_TOTAL), NA_real_)
   )
-datos_limpios$CCAA_RESIDENCIA <- factor(datos_limpios$CCAA_RESIDENCIA)
+#Transformación a factor
+vars_no_factor <- c(
+  "GRADO_SATISF", "GASTOFI_TOTAL", "LOG_GAST_OF_TOTAL", "EDAD", "NPERNOC", 
+  "MIEMV", "MIEMV_15MAS", "MIEMV_15MENOS", "MH", "ID", "df_type", "ANYO"
+)
+vars_a_factor <- setdiff(names(datos_limpios), vars_no_factor)
+datos_limpios[vars_a_factor] <- lapply(datos_limpios[vars_a_factor], as.factor)
 
+#Separación en dos bases de datos, una con todas las variables y la otra sin las variables redundantes
 datos_limpios_conTODAS <- datos_limpios
 datos_limpios_sin <- datos_limpios %>% select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ, GRADO_SATISF, FIDELIDAD_DEST))
 
