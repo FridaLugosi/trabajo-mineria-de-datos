@@ -4,10 +4,12 @@ Multicolinealidad y asociación:
 	•	GASTO_PAQ: Se descartó debido a que la presencia de la variable PAQUETE ya determina inequívocamente el registro de dicho gasto, generando información redundante.
 Reducción de cardinalidad: Aunque la provincia de destino mostró un alto tamaño del efecto en la exploración, se optó por trabajar con la Comunidad Autónoma de destino para evitar los problemas derivados de un alto número de niveles.
 Saltos de cuestionario: Los valores atípicos/nulos provienen del diseño de la encuesta (respuestas negativas a preguntas filtro que omiten las preguntas subsiguientes). Se reetiquetaron los NA como "No aplica" en:
-	◦	Variables con prefijos: PAQ_*, PAGO_*, PPAL_*, ANT_* y RESERV_*.
-	◦	Variables individuales: LOW_COST, AVE, NESTR_PPAL, SITPROF y PAQUETE.
+	◦	Variables con prefijos: PAQ_*, PAGO_*, PPAL_*, ANT_* y RESERV_*, VIAJ_* (no aplica para los desplazamientos rutinarios al centro de trabajo).
+	◦	Variables individuales: LOW_COST (solo se activa si viajan en avión) , AVE (solo se activa si viajan en tren) , NESTR_PPAL (solo se activa si el alojamiento principal es Hotel o apartahotel), SITPROF y PAQUETE (en viajes de trabajo/desplazamiento al centro de trabajo no se aplica).
 Nulos condicionados por edad: En Relación con la actividad económica y Nivel de estudios, los NA corresponden a observaciones de individuos menores de 15 años (quienes aún no han finalizado la educación obligatoria). Se recategorizaron explícitamente para reflejar esta condición.
 
+Desplazamiento al centro de trabajo (Commuting): Se trata de una movilidad rutinaria/frecuente.
+Viajes por Congresos, ferias y convenciones (TIPOVIAJ = Trabajo): Son viajes puntuales de negocios, la encuesta sí activa el módulo de composición del grupo de viaje para analizar si la persona viaja sola,
 
 Tipificado de datos: La variable CCAA de residencia se convirtió a tipo factor (categórica), ya que venía codificada numéricamente por defecto.
 Normalización de distribución: Se creó la variable log(gastooficialtotal) mediante transformación logarítmica para responder a los supuestos de normalidad requeridos por ciertos algoritmos de modelado. Aunque se mantiene la original para los modelos que no requieren normalidad.
