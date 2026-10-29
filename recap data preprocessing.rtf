@@ -22,4 +22,9 @@ Para las variabes de actividad se ha puesto como no aplica para la gente que el 
 Tipificado de datos: La variable CCAA de residencia se convirtió a tipo factor (categórica), ya que venía codificada numéricamente por defecto.
 Normalización de distribución: Se creó la variable log(gastooficialtotal) mediante transformación logarítmica para responder a los supuestos de normalidad requeridos por ciertos algoritmos de modelado. Aunque se mantiene la original para los modelos que no requieren normalidad.
 
+
+El grado de satisfacción y la fidelidad del viaje no puede ser una variable predicadora ya que es una variable que se pregunta a posterior.
+ -> se tiene que tratar como variable factor
+# puede que valga la pena mantenerla en el modelo ya que puede reducir el RMSE de manera artificial.
+
 Conservación de atípicos: Se decidió mantener todos los valores atípicos sin modificación, tras confirmar que corresponden a observaciones extremas reales del fenómeno analizado y no a errores de captura o medición.
