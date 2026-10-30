@@ -142,7 +142,7 @@ datos_limpios[vars_a_factor] <- lapply(datos_limpios[vars_a_factor], as.factor)
 
 #Separación en dos bases de datos, una con todas las variables y la otra sin las variables redundantes
 datos_limpios_conTODAS <- datos_limpios
-datos_limpios_sin <- datos_limpios %>% select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ, GRADO_SATISF, FIDELIDAD_DEST))
+datos_limpios_sin <- datos_limpios %>% select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ, GRADO_SATISF, FIDELIDAD_DEST, MIEMV_15MAS, MIEMV_15MENOS))
 
 
 # Comprobación de missings restantes (NAs reales a tratar)
