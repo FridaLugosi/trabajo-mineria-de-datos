@@ -73,3 +73,171 @@ Respecto al grado de satisfacción, presenta una asimetría negativa, se observa
 Gracias a este gráfico se han podido identificar las variables que no aportan valor predictivo por tener varianza cero, como ACTI_MES (y Anyo), donde el 100% de los registros corresponden a una sola categoría, por lo que se ha optado por excluirlas de la base de datos para entrenar el modelo.
 Asimismo, el gráfico permite detectar un gran número de variables donde la categoría más frecuente ("No" o "No aplica") representa entre el 80% y el 99% de las observaciones. Esta baja variabilidad aporta poca información y puede generar problemas en el rendimiento de ciertos algoritmos.
 Por último, las variables del extremo derecho muestran porcentajes muy bajos para su categoría principal, lo que indica un número alto de categorías distintas, como regiones o identificadores de registro. En el caso del identificador de registro, se excluirá del entrenamiento al no aportar poder predictivo. Para las demás variables categóricas de elevada cardinalidad, se aplicará un preprocesamiento especial, como la agrupación de niveles poco frecuentes o la reducción de la granularidad de la variable, por ejemplo, priorizar el uso de la comunidad autónoma de destino frente a la provincia de destino, ya que agrupa un conjunto de observaciones más grande. 
+
+
+# EXTRAS
+```{r}
+# Comparación transformación variable 
+qqnorm(datos_limpios$GASTOFI_TOTAL)
+qqline(datos_limpios$GASTOFI_TOTAL, col = "red", lwd = 2)
+
+qqnorm(datos_limpios$log_gast_of_total)
+qqline(datos_limpios$log_gast_of_total, col = "red", lwd = 2)
+
+train2=datos_limpios[datos_limpios$df_type=="train",]
+```
+Se observa claramente que la transformación logarítmica hace que los datos se aproximen a una distribución normal, por lo que usaremos esta variable transformada en los modelos que requieran el supuesto de normalidad.
+
+## Numeric vs target
+```{r}
+# Spearman (robusto a outliers) frente a Pearson
+train2 %>% select(all_of(num_vars), GASTOFI_TOTAL) %>%
+  correlate(method = "spearman") %>% focus(GASTOFI_TOTAL) %>% arrange(desc(abs(GASTOFI_TOTAL)))
+```
+Se observa una correlación alta entre el gasto oficial total y el número de pernoctaciones, lo cual es esperable. Pero al tratarse de un predictor relevante de la variable objetivo, se mantendrá en el modelo.
+
+## Numeric vs numeric
+```{r}
+train2 %>% select(all_of(num_vars)) %>% cor(method = "spearman", use = "pairwise") %>%
+  as_tibble(rownames = "v1") %>% pivot_longer(-v1, names_to = "v2") %>%
+  filter(v1 < v2, abs(value) > .7) %>% arrange(desc(abs(value)))   # pares candidatos a eliminar
+
+ggpairs(train2, columns = num_vars, lower = list(continuous = wrap("smooth", alpha = .1)))
+```
+Se ha decidido quitar la columna miembros del viaje ya que esta es la suma entre las dos columnas 	miembros del viaje de menos de 15 años y miembros del viaje de más de 15 años, por lo que la variable es redundante y genera multicolinealidad perfecta.
+
+## Categorical vs target
+```{r}
+# Ranking de efecto: Kruskal-Wallis con eta² (comparable entre variables)
+efecto <- map_dfr(cat_vars, \(v) {
+  d <- train2 %>% select(y = log_gast_of_total, g = all_of(v)) %>% drop_na()
+  if (n_distinct(d$g) < 2) return(NULL)
+  tibble(var = v, niveles = n_distinct(d$g),
+         eta2 = kruskal_effsize(d, y ~ g)$effsize,
+         p    = kruskal_test(d, y ~ g)$p)
+}) %>% mutate(p_adj = p.adjust(p, "BH")) %>% arrange(desc(eta2))
+
+efecto %>% print(n = 30)
+
+# Boxplots de las 8 variables con más efecto (agrupando niveles raros)
+efecto %>% slice_head(n = 10) %>% pull(var) %>% walk(\(v) {
+  print(train2 %>% mutate(g = fct_lump_n(.data[[v]], 10)) %>%
+    ggplot(aes(fct_reorder(g, log_gast_of_total, median), log_gast_of_total)) +
+    geom_boxplot() + coord_flip() + labs(x = v))
+})
+```
+A partir del análisis de tamaño del efecto con Kruskal-Wallis, se observa que todas las variables evaluadas presentan diferencias estadísticamente significativas.   Las variables con mayor poder explicativo sobre la variable objetivo (log_gast_of_total) están asociadas a la naturaleza de la estancia y el alojamiento. Destaca principalmente el tipo de viaje con 7 niveles, seguido del alojamiento principal, el pago por alojamiento y las métricas de reserva (ANT_ALOJA y RESERV_ALOJA. En cuanto a la localización geográfica, la provincia de destino ofrece el mayor tamaño de efecto; sin embargo, debido a su elevada cardinalidad, resulta más eficiente optar por la comunidad autónoma de destino. Esta última mantiene un tamaño de efecto equivalente reteniendo una complejidad significativamente menor. Por su parte, el país de destino representa un nivel de agregación excesivo para capturar la variabilidad local.   Finalmente, factores de transporte y el motivo principal del viaje se consolidan también como determinantes relevantes del gasto final.
+
+## Categorical vs categorical
+```{r}
+cat_vars2 <- cat_vars[cat_vars != "ID"]
+
+cramer_v <- function(a, b) {
+  t <- table(a, b); if (min(dim(t)) < 2) return(NA_real_)
+  sqrt(suppressWarnings(chisq.test(t)$statistic) / (sum(t) * (min(dim(t)) - 1)))
+}
+
+pares <- combn(cat_vars2, 2, simplify = FALSE) %>%
+  map_dfr(\(p) tibble(v1 = p[1], v2 = p[2], V = cramer_v(datos_limpios[[p[1]]], datos_limpios[[p[2]]]))) %>%
+  arrange(desc(V))
+
+pares %>% filter(V > .8)  
+```
+Las variables CCAADEST, PROVDEST, DESTESP y PAISDEST presentan una correlación perfecta ($V = 1.00$) entre sí en varios pares.
+Quitaremos la variable DestEsp ya que esta información nos la devuelve la variable PAISDEST con más información.
+PAQUETE y GASTO_PAQ tienen una relación perfecta ($V = 1.00$). La presencia de paquete turístico implica inequívocamente la existencia/registro de gasto en paquete, aportando exactamente la misma información.
+Se observa con este análisis que quien realiza gasto en alojamiento tiende a seguir el mismo patrón de antelación y canal de reserva según el tipo de alojamiento seleccionado.
+
+
+
+##Pruebas EXTRA de relaciones entre variables
+
+```{r}
+resumen_na <- d %>%
+  group_by(MOTIV) %>%
+  summarise(
+    Total = n(),
+    Cantidad_NA = sum(is.na(GRADO_SATISF)),
+    Porcentaje_NA = mean(is.na(GRADO_SATISF)) * 100
+  )
+
+d <- datos[,c("MOTIV","GRADO_SATISF")]
+
+e <- datos %>% select(ALOJAPRIN,PAGO_ALOJA,GASTO_ALOJA) %>% group_by(ALOJAPRIN,PAGO_ALOJA,GASTO_ALOJA) %>%summarise (total =n())
+
+detailed_table <- datos %>%
+  group_by(MOTIV, TIPOVIAJ) %>%
+  summarise(
+    Total_Trips = n(),
+    
+    # Accommodation expense breakdown
+    Gasto_Aloja_Si = sum(GASTO_ALOJA == "Sí", na.rm = TRUE),
+    Gasto_Aloja_No = sum(GASTO_ALOJA == "No", na.rm = TRUE),
+    Pago_Aloja_Empresa = sum(PAGO_ALOJA == "Empresa", na.rm = TRUE),
+    Pago_Aloja_Informante = sum(PAGO_ALOJA == "Informante", na.rm = TRUE),
+    Pago_Aloja_Ambos = sum(PAGO_ALOJA == "Empresa e informante", na.rm = TRUE),
+    Pago_Aloja_NA = sum(is.na(PAGO_ALOJA)),
+    
+    # Transport expense breakdown
+    Gasto_Trans_Si = sum(GASTO_TRANS == "Sí", na.rm = TRUE),
+    Gasto_Trans_No = sum(GASTO_TRANS == "No", na.rm = TRUE),
+    Pago_Trans_Empresa = sum(PAGO_TRANS == "Empresa", na.rm = TRUE),
+    Pago_Trans_Informante = sum(PAGO_TRANS == "Informante", na.rm = TRUE),
+    Pago_Trans_Ambos = sum(PAGO_TRANS == "Empresa e informante", na.rm = TRUE),
+    Pago_Trans_NA = sum(is.na(PAGO_TRANS)),
+    .groups = "drop"
+  )
+
+# 3. High-Level Category Summary Table (Personal vs. Work vs. Commuting)
+category_summary <- datos %>%
+  mutate(
+    Category = case_when(
+      TIPOVIAJ == "Trabajo" ~ "Trabajo / Business",
+      TIPOVIAJ == "Desplazamiento al centro de trabajo" ~ "Commuting / Desplazamiento",
+      TRUE ~ "Personal / Leisure"
+    )
+  ) %>%
+  group_by(Category) %>%
+  summarise(
+    Total_Trips = n(),
+    
+    # Accommodation
+    Gasto_Aloja_Si = sum(GASTO_ALOJA == "Sí", na.rm = TRUE),
+    Gasto_Aloja_No = sum(GASTO_ALOJA == "No", na.rm = TRUE),
+    Pago_Aloja_Empresa = sum(PAGO_ALOJA == "Empresa", na.rm = TRUE),
+    Pago_Aloja_Informante = sum(PAGO_ALOJA == "Informante", na.rm = TRUE),
+    Pago_Aloja_Ambos = sum(PAGO_ALOJA == "Empresa e informante", na.rm = TRUE),
+    Pago_Aloja_NA = sum(is.na(PAGO_ALOJA)),
+    
+    # Transport
+    Gasto_Trans_Si = sum(GASTO_TRANS == "Sí", na.rm = TRUE),
+    Gasto_Trans_No = sum(GASTO_TRANS == "No", na.rm = TRUE),
+    Pago_Trans_Empresa = sum(PAGO_TRANS == "Empresa", na.rm = TRUE),
+    Pago_Trans_Informante = sum(PAGO_TRANS == "Informante", na.rm = TRUE),
+    Pago_Trans_Ambos = sum(PAGO_TRANS == "Empresa e informante", na.rm = TRUE),
+    Pago_Trans_NA = sum(is.na(PAGO_TRANS)),
+    .groups = "drop"
+  )
+
+acti <- datos %>% select(starts_with("ACTI_"))
+
+# 1) All-or-none: should show only 0 and 26
+table(rowSums(is.na(acti)))
+
+# 2) NA share by motive: "Tratamiento de salud" should be 100%
+datos %>%
+  mutate(acti_na = if_all(starts_with("ACTI_"), is.na)) %>%
+  filter(TIPOVIAJ != "Desplazamiento al centro de trabajo") %>%
+  group_by(MOTIV) %>%
+  summarise(n = n(), n_na = sum(acti_na), pct = round(100 * mean(acti_na), 1)) %>%
+  arrange(desc(pct))
+
+# 3) Residual after removing commuting and health
+datos %>%
+  filter(if_all(starts_with("ACTI_"), is.na),
+         TIPOVIAJ != "Desplazamiento al centro de trabajo",
+         !startsWith(as.character(MOTIV), "Tratamiento de salud")) %>%
+  count(MOTIV, sort = TRUE) 
+```
+
+

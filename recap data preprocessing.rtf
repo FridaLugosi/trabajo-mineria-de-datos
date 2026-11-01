@@ -1,0 +1,32 @@
+Redundancia escalar: Se eliminó Miembros del viaje por ser la suma exacta de Miembros del viaje < 15 años y Miembros del viaje ≥ 15 años.
+Multicolinealidad y asociación:
+	•	DestEsp: Se eliminó tras analizar la asociación mediante la V de Cramér, ya que la variable PAISDEST aporta la misma información con mayor nivel de detalle.
+	•	GASTO_PAQ: Se descartó debido a que la presencia de la variable PAQUETE ya determina inequívocamente el registro de dicho gasto, generando información redundante.
+Reducción de cardinalidad: Aunque la provincia de destino mostró un alto tamaño del efecto en la exploración, se optó por trabajar con la Comunidad Autónoma de destino para evitar los problemas derivados de un alto número de niveles.
+Saltos de cuestionario: Los valores atípicos/nulos provienen del diseño de la encuesta (respuestas negativas a preguntas filtro que omiten las preguntas subsiguientes). Se reetiquetaron los NA como "No aplica" en:
+	◦	Variables con prefijos: PAQ_* (solo aplica cuando se ha comprado un paquete) , PPAL_*, ANT_* y RESERV_*, VIAJ_* (no aplica para los desplazamientos rutinarios al centro de trabajo).
+	◦	Variables individuales: LOW_COST (solo se activa si viajan en avión) , AVE (solo se activa si viajan en tren) , NESTR_PPAL (solo se activa si el alojamiento principal es Hotel o apartahotel), SITPROF y PAQUETE (en viajes de trabajo/desplazamiento al centro de trabajo no se aplica).
+Nulos condicionados por edad: En Relación con la actividad económica y Nivel de estudios, los NA corresponden a observaciones de individuos menores de 15 años (quienes aún no han finalizado la educación obligatoria). Se recategorizaron explícitamente para reflejar esta condición.
+
+Desplazamiento al centro de trabajo (Commuting): Se trata de una movilidad rutinaria/frecuente.
+Viajes por Congresos, ferias y convenciones (TIPOVIAJ = Trabajo): Son viajes puntuales de negocios, la encuesta sí activa el módulo de composición del grupo de viaje para analizar si la persona viaja sola,
+
+Para las variables PAGO_* se ha recodificado de la siguiente forma:
+PAGO_ALOJA blank, GASTO_ALOJA = “No”: “No aplica (sin gasto)”. This holds for both work and leisure trips.
+PAGO_ALOJA blank, GASTO_ALOJA = “Sí”, non-work trip: “No aplica (viaje no laboral)”. This is about 3,080 rows.
+PAGO_TRANS and PAGO_MANUT blank, non-work trip: “No aplica (viaje no laboral)”. This includes the 86 rows with GASTO_TRANS = “No”.
+Estudio rows: “No preguntado”.
+
+Para las variabes de actividad se ha puesto como no aplica para la gente que el motivo es trabajo o por salud.
+
+Tipificado de datos: La variable CCAA de residencia se convirtió a tipo factor (categórica), ya que venía codificada numéricamente por defecto.
+Normalización de distribución: Se creó la variable log(gastooficialtotal) mediante transformación logarítmica para responder a los supuestos de normalidad requeridos por ciertos algoritmos de modelado. Aunque se mantiene la original para los modelos que no requieren normalidad.
+
+
+El grado de satisfacción y la fidelidad del viaje no puede ser una variable predicadora ya que es una variable que se pregunta a posterior.
+ -> se tiene que tratar como variable factor
+# puede que valga la pena mantenerla en el modelo ya que puede reducir el RMSE de manera artificial.
+
+PROVDEST determines CCAADEST (each province belongs to one region), and both sit under PAISDEST. Keep only the levels you need. se dejan para tener granularidad del dato.
+
+Conservación de atípicos: Se decidió mantener todos los valores atípicos sin modificación, tras confirmar que corresponden a observaciones extremas reales del fenómeno analizado y no a errores de captura o medición.
