@@ -1,204 +1,82 @@
-#1. Agrupar niveles con frecuencia muy baja (Categóricas)
-#Aqui miramos que niveles tiene freq min de un nivel nivel mas raro
 library(tidyverse)
 
+# ==============================================================================
+# 0. CARGA Y UNIÓN TEMPORAL (TRAIN + TEST)
+# ==============================================================================
 train <- readRDS("datos_train_limpio.rds")
 test  <- readRDS("datos_test_limpio.rds")
 
-# Unimos temporalmente para que los niveles y nuevas variables sean idénticos en ambos
 datos <- bind_rows(
   train %>% mutate(df_type = "train"),
   test  %>% mutate(df_type = "test")
 )
 
-# 1. Detectamos todas las categóricas (texto o factor) quitando ID, target y df_type
-vars_cat <- datos %>% 
-  select(where(~ is.character(.) || is.factor(.)), -any_of(c("ID", "GASTOFI_TOTAL", "df_type"))) %>% 
-  names()
-
-# 2. Sacamos el resumen de niveles y frecuencias mínimas
-resumen_niveles <- map_dfr(vars_cat, function(v) {
-  conteos <- table(datos[[v]])
-  tibble(
-    variable = v,
-    n_niveles = length(conteos),
-    min_freq = min(conteos),
-    nivel_mas_raro = names(which.min(conteos))
-  )
-}) %>% 
-  arrange(min_freq, desc(n_niveles))
-
-print(resumen_niveles, n = Inf)
-
-# 1. Agrupación automática en geográficas (niveles con menos de 20 viajes -> "Otros")
+# ==============================================================================
+# 1. AGRUPACIÓN SUAVE DE NIVELES RAROS (UMBRAL BAJO PARA NO PERDER OUTLIERS DE GASTO)
+# ==============================================================================
+# En gasto turístico los destinos/categorías raras suelen ser viajes caros.
+# Usamos min = 5 para evitar ruido extremo sin mezclar destinos carísimos con baratos.
 datos <- datos %>%
   mutate(
-    PROVDEST = fct_lump_min(as.factor(PROVDEST), min = 20, other_level = "Otros"),
-    CCAADEST = fct_lump_min(as.factor(CCAADEST), min = 20, other_level = "Otros")
+    PROVDEST = fct_lump_min(as.factor(PROVDEST), min = 5, other_level = "Otros"),
+    CCAADEST = fct_lump_min(as.factor(CCAADEST), min = 5, other_level = "Otros")
   )
 
-# 2. Inspeccionamos las 7 variables clave con niveles raros para agruparlas con lógica de gasto
-vars_inspeccionar <- c("MOTIV", "TRANSPRIN", "ALOJAPRIN", "TIPOVIAJ", 
-                       "NESTR_PPAL", "ANT_PAQ", "RESERV_TRANSP")
-
-for (v in vars_inspeccionar) {
-  cat("\n==============================\nVARIABLE:", v, "\n")
-  datos %>% count(.data[[v]], sort = TRUE) %>% print(n = Inf)
-}
-
-#Miramos las correlaciones para juntar variables 
-
-library(tidyverse)
-
-# Quitamos ID, target y df_type para mirar SOLO predictoras entre sí
-pred <- datos %>% select(-any_of(c("ID", "GASTOFI_TOTAL", "df_type")))
-
 # ==============================================================================
-# 1. NUMÉRICAS + BINARIAS ("Sí"/"No") -> Correlación de Spearman
+# 2. COMBINACIONES E INTERACCIONES DE VARIABLES (CONSERVANDO LAS ORIGINALES)
 # ==============================================================================
-num_bin <- pred %>%
-  mutate(across(where(~ is.character(.) || is.factor(.)), 
-                ~ ifelse(. == "Sí", 1, ifelse(. == "No", 0, NA)))) %>%
-  select(where(is.numeric)) %>%
-  select(where(~ sum(!is.na(.)) > 100))
-
-cor_mat <- cor(num_bin, use = "pairwise.complete.obs", method = "spearman")
-
-pares_num <- as.data.frame(as.table(cor_mat)) %>%
-  filter(Var1 != Var2) %>%
-  mutate(par = paste(pmin(as.character(Var1), as.character(Var2)),
-                     pmax(as.character(Var1), as.character(Var2)), sep = "  <-->  ")) %>%
-  distinct(par, .keep_all = TRUE) %>%
-  filter(abs(Freq) >= 0.45) %>%
-  arrange(desc(abs(Freq))) %>%
-  select(par, r_spearman = Freq)
-
-cat("=== PARES NUMÉRICOS / BINARIOS CON |r| >= 0.45 ===\n")
-print(pares_num, n = Inf)
-
-# ==============================================================================
-# 2. TODAS LAS CATEGÓRICAS -> V de Cramér (0 = independientes, 1 = idénticas)
-# ==============================================================================
-cramers_v <- function(x, y) {
-  tbl <- table(x, y)
-  chi2 <- suppressWarnings(chisq.test(tbl, correct = FALSE)$statistic)
-  n <- sum(tbl)
-  k <- min(nrow(tbl) - 1, ncol(tbl) - 1)
-  if (k == 0) return(NA_real_)
-  as.numeric(sqrt(chi2 / (n * k)))
-}
-
-vars_cat <- pred %>% select(where(~ is.character(.) || is.factor(.))) %>% names()
-
-pares_cat <- combn(vars_cat, 2, simplify = FALSE) %>%
-  map_dfr(function(p) {
-    tibble(
-      var1 = p[1],
-      var2 = p[2],
-      cramer_v = cramers_v(pred[[p[1]]], pred[[p[2]]])
-    )
-  }) %>%
-  filter(cramer_v >= 0.65) %>%
-  arrange(desc(cramer_v))
-
-cat("\n=== PARES CATEGÓRICOS CON V DE CRAMÉR >= 0.65 ===\n")
-print(pares_cat, n = Inf)
-
-
-#Juntamos las variables acabadas en DEST Con este primer cambio has quitado 4 variables (CCAADEST, PROVDEST, PAISDEST, DESTESP) y has creado 2 (DESTINO_PROV y DESTINO_CCAA), así que tienes 2 columnas menos que al principio y toda la info de destino condensada.
+# Para minimizar RMSE con modelos de árboles (LightGBM, XGBoost, CatBoost),
+# mantenemos las columnas originales junto a las combinaciones para que el modelo
+# pueda hacer tanto cortes globales (ej. LOW_COST) como específicos.
 
 datos <- datos %>%
   mutate(
-    # 1. Nivel fino (Provincia en España + Continente si es extranjero) -> 100% de PROVDEST + PAISDEST
+    # --- A. Destino ---
     DESTINO_PROV = case_when(
       PAISDEST == "España" ~ paste0("ESP_", PROVDEST),
       TRUE                 ~ paste0("EXT_", PAISDEST)
     ),
-    # 2. Nivel grueso (Comunidad en España + Continente si es extranjero) -> útil por si alguna provincia tiene pocos casos
     DESTINO_CCAA = case_when(
       PAISDEST == "España" ~ paste0("ESP_", CCAADEST),
       TRUE                 ~ paste0("EXT_", PAISDEST)
-    )
-  ) %>%
-  # Ahora sí puedes borrar las 4 originales porque toda su info está en esas dos
-  select(-CCAADEST, -PROVDEST, -PAISDEST, -DESTESP)
-
-
-#JUntamos ajolajamiento + estrellas
-
-datos <- datos %>%
-  mutate(
+    ),
+    ES_EXTRANJERO = ifelse(PAISDEST != "España", 1L, 0L),
+    
+    # --- B. Alojamiento + Estrellas ---
     ALOJAMIENTO_COMPLETO = case_when(
       ALOJAPRIN == "Hotel o apartahotel" ~ paste0("Hotel_", NESTR_PPAL),
       TRUE                               ~ as.character(ALOJAPRIN)
-    )
-  ) %>%
-  select(-ALOJAPRIN, -NESTR_PPAL)
-
-#Juntamos avio con low cost o no y tren con ave o no
-
-datos <- datos %>%
-  mutate(
+    ),
+    
+    # --- C. Transporte + Modalidad (Low Cost / AVE) ---
     TRANSPORTE_COMPLETO = case_when(
       TRANSPRIN == "Transporte aéreo" & LOW_COST == "Sí" ~ "Avion_LowCost",
       TRANSPRIN == "Transporte aéreo"                    ~ "Avion_Regular",
       TRANSPRIN == "Tren" & AVE == "Sí"                  ~ "Tren_AVE",
       TRANSPRIN == "Tren"                                ~ "Tren_Normal",
       TRUE                                               ~ as.character(TRANSPRIN)
-    )
-  ) %>%
-  select(-TRANSPRIN, -LOW_COST, -AVE)
-
-#Hemos visto que la correlacion v de creamer entre nacio i paisnacio diuen el mateix
-datos <- datos %>%
-  select(-PAISNACIO)
-
-# Has borrado el duplicado GASTO_PAQ y resumido PAQUETE más las 4 columnas PAQ_* en TIENE_PAQUETE (0/1) y NUM_SERVICIOS_PAQ (contador de 0 a 4 según cuántos servicios incluye el paquete: transporte, alojamiento, comidas y actividades).
-
-
-datos <- datos %>%
-  mutate(
-    # 1. Pasamos PAQUETE a binario limpio (1 = Sí, 0 = No / No sabe)
-    TIENE_PAQUETE = ifelse(PAQUETE == "Sí", 1L, 0L),
+    ),
     
-    # 2. Contamos cuántos servicios incluye el paquete (de 0 a 4)
+    # --- D. Paquete Turístico ---
+    TIENE_PAQUETE = ifelse(PAQUETE == "Sí", 1L, 0L),
     NUM_SERVICIOS_PAQ = rowSums(
       across(c(PAQ_TRANSP, PAQ_ALOJA, PAQ_COMBEB, PAQ_ACT), ~ . == "Sí"),
       na.rm = TRUE
-    )
-  ) %>%
-  # 3. Borramos las 6 columnas originales de texto
-  select(-PAQUETE, -GASTO_PAQ, -PAQ_TRANSP, -PAQ_ALOJA, -PAQ_COMBEB, -PAQ_ACT)
-
-#
-
-
-datos <- datos %>%
-  mutate(
+    ),
+    
+    # --- E. Perfil Laboral ---
     PERFIL_LABORAL = case_when(
       RELAECON == "Ocupado" ~ paste0("Ocupado_", SITPROF),
       TRUE                  ~ as.character(RELAECON)
-    )
-  ) %>%
-  select(-RELAECON, -SITPROF, -URBA, -CONV)
-
-
-# si paga alojamiento transporte o mautencio o sea 0 1 2 o 3
-
-datos <- datos %>%
-  mutate(
-    NUM_PAGOS_PROPIOS = rowSums(
-      across(c(PAGO_ALOJA, PAGO_TRANS, PAGO_MANUT), ~ str_detect(., "Informante")),
-      na.rm = TRUE
-    )
-  ) %>%
-  select(-PAGO_ALOJA, -PAGO_TRANS, -PAGO_MANUT)
-
-
-# juntar todos con los uqe viaja
-
-datos <- datos %>%
-  mutate(
+    ),
+    
+    # --- F. Pagos propios (conteo total + indicadores individuales por partida) ---
+    PAGA_ALOJA_PROP = ifelse(str_detect(as.character(PAGO_ALOJA), "Informante"), 1L, 0L),
+    PAGA_TRANS_PROP = ifelse(str_detect(as.character(PAGO_TRANS), "Informante"), 1L, 0L),
+    PAGA_MANUT_PROP = ifelse(str_detect(as.character(PAGO_MANUT), "Informante"), 1L, 0L),
+    NUM_PAGOS_PROPIOS = PAGA_ALOJA_PROP + PAGA_TRANS_PROP + PAGA_MANUT_PROP,
+    
+    # --- G. Grupo de viaje ---
     GRUPO_VIAJE = case_when(
       VIAJA_SOLO == "Desconocido"   ~ "Desconocido",
       VIAJA_SOLO == "Sí"            ~ "Solo",
@@ -208,28 +86,34 @@ datos <- datos %>%
       VIAJA_AMIGOS == "Sí"          ~ "Amigos_o_Mixto",
       VIAJA_OTROSFAMILIARES == "Sí" ~ "Otros_Familiares",
       TRUE                          ~ "Otros_Grupos"
+    ),
+    NUM_TIPOS_ACOMP = rowSums(
+      across(c(VIAJA_PAREJA, VIAJA_HIJOS, VIAJA_OTROSFAMILIARES, VIAJA_AMIGOS, VIAJA_COMPTRABAJO), ~ . == "Sí"),
+      na.rm = TRUE
     )
-  ) %>%
-  select(-starts_with("VIAJA_"))
-
-#creem logaritme de npernoc
-
-datos <- datos %>%
-  mutate(LOG_NPERNOC = log1p(NPERNOC))
-
-
-# creem la proporcio de menors al viatje i la porporcio del habitants que van al viatje (si va nomes 1 dels 4 integrants no podra gastarse tots els diners ja que te persones a casa que han de menjar)
-
-datos <- datos %>%
-  mutate(
-    PROP_MENORS_VIATGE = ifelse(MIEMV > 0, MIEMV_15MENOS / MIEMV, 0),
-    PROP_LLAR_VIATJA   = ifelse(MH > 0, MIEMV / MH, 1)
   )
 
-#Perfecte, deixem estar aquelles ràtios i anem a INGR_HOG (ingressos mensuals nets de la llar) creuada amb MH (membres de la llar).
+# ==============================================================================
+# 3. LIMPIEZA DE COLUMNAS REDUNDANTES O SIN INFORMACIÓN EN TEST
+# ==============================================================================
+# Eliminamos solo duplicados exactos (DESTESP, PAISNACIO).
+# Comprobamos si GASTO_PAQ tiene datos útiles en test antes de decidir si se queda.
+tiene_gasto_paq_en_test <- "GASTO_PAQ" %in% names(test) && sum(!is.na(test$GASTO_PAQ)) > 0
 
+cols_borrar <- c("DESTESP", "PAISNACIO")
+if (!tiene_gasto_paq_en_test) {
+  cols_borrar <- c(cols_borrar, "GASTO_PAQ")
+}
+
+datos <- datos %>% select(-any_of(cols_borrar))
+
+# ==============================================================================
+# 4. INGENIERÍA DE VARIABLES NUMÉRICAS Y RATIOS DE GASTO (CLAVE PARA RMSE)
+# ==============================================================================
 datos <- datos %>%
   mutate(
+    # --- A. Renta del hogar y per cápita ---
+    INGR_NO_CONTESTA = ifelse(INGR_HOG == "No contesta", 1L, 0L),
     INGR_HOG_NUM = case_when(
       INGR_HOG == "Hasta 999 euros"      ~ 750,
       INGR_HOG == "De 1000 a 1499 euros" ~ 1250,
@@ -237,7 +121,79 @@ datos <- datos %>%
       INGR_HOG == "De 2500 a 3499 euros" ~ 3000,
       INGR_HOG == "De 3500 a 4999 euros" ~ 4250,
       INGR_HOG == "5000 euros o más"     ~ 6000,
-      INGR_HOG == "No contesta"          ~ 2000
+      TRUE                               ~ 2000
     ),
-    RENDA_PER_CAPITA = INGR_HOG_NUM / MH
+    RENDA_PER_CAPITA = INGR_HOG_NUM / pmax(MH, 1, na.rm = TRUE),
+    
+    # --- B. Estructura del grupo y proporciones ---
+    MIEMV_ADULTOS      = pmax(MIEMV - MIEMV_15MENOS, 0),
+    PROP_MENORS_VIATGE = ifelse(MIEMV > 0, MIEMV_15MENOS / MIEMV, 0),
+    PROP_LLAR_VIATJA   = ifelse(MH > 0, MIEMV / MH, 1),
+    
+    # --- C. Variables multiplicativas (el gasto total escala con personas x noches) ---
+    LOG_NPERNOC       = log1p(NPERNOC),
+    ES_EXCURSIONISTA  = ifelse(NPERNOC == 0, 1L, 0L),
+    PERSONAS_NOCHE    = MIEMV * NPERNOC,
+    ADULTOS_NOCHE     = MIEMV_ADULTOS * NPERNOC,
+    PRESUPUESTO_ESTIM = RENDA_PER_CAPITA * (NPERNOC + 1) * MIEMV,
+    CAPACIDAD_PAGO    = RENDA_PER_CAPITA * pmax(NUM_PAGOS_PROPIOS, 0.5)
   )
+
+# ==============================================================================
+# 5. AGREGACIONES POR GRUPO Y FREQUENCY ENCODING (SIN DATA LEAKAGE)
+# ==============================================================================
+# Calculamos frecuencias y estadísticas de duración por destino/alojamiento/transporte
+# usando solo variables predictoras (nunca GASTOFI_TOTAL).
+
+datos <- datos %>%
+  # Frequency encoding (captura exclusividad vs masificación)
+  add_count(DESTINO_PROV, name = "FREQ_DESTINO_PROV") %>%
+  add_count(ALOJAMIENTO_COMPLETO, name = "FREQ_ALOJAMIENTO") %>%
+  add_count(TRANSPORTE_COMPLETO, name = "FREQ_TRANSPORTE") %>%
+  
+  # Duración relativa respecto al destino
+  group_by(DESTINO_PROV) %>%
+  mutate(
+    MEDIA_NOCHES_DEST = mean(NPERNOC, na.rm = TRUE),
+    RATIO_NOCHES_DEST = NPERNOC / pmax(MEDIA_NOCHES_DEST, 0.5),
+    DIF_NOCHES_DEST   = NPERNOC - MEDIA_NOCHES_DEST
+  ) %>%
+  ungroup() %>%
+  
+  # Duración relativa respecto al tipo de alojamiento
+  group_by(ALOJAMIENTO_COMPLETO) %>%
+  mutate(
+    MEDIA_NOCHES_ALOJA = mean(NPERNOC, na.rm = TRUE),
+    DIF_NOCHES_ALOJA   = NPERNOC - MEDIA_NOCHES_ALOJA
+  ) %>%
+  ungroup()
+
+# ==============================================================================
+# 6. HOMOGENEIZACIÓN DE FACTORES Y SEPARACIÓN FINAL TRAIN / TEST
+# ==============================================================================
+# Agrupamos niveles extremadamente raros (< 5 casos) en las nuevas combinaciones
+# y convertimos todos los character a factor para que train y test compartan niveles.
+
+vars_nuevas_cat <- c("DESTINO_PROV", "DESTINO_CCAA", "ALOJAMIENTO_COMPLETO", 
+                     "TRANSPORTE_COMPLETO", "PERFIL_LABORAL", "GRUPO_VIAJE")
+
+datos <- datos %>%
+  mutate(across(all_of(vars_nuevas_cat), ~ fct_lump_min(as.factor(.), min = 5, other_level = "Otros"))) %>%
+  mutate(across(where(is.character) & !any_of(c("ID", "df_type")), as.factor))
+
+train_fe <- datos %>%
+  filter(df_type == "train") %>%
+  select(-df_type)
+
+test_fe <- datos %>%
+  filter(df_type == "test") %>%
+  select(-df_type, -any_of("GASTOFI_TOTAL"))
+
+# Comprobación rápida de seguridad
+cat("Dimensiones train_fe:", dim(train_fe), "\n")
+cat("Dimensiones test_fe :", dim(test_fe), "\n")
+cat("NAs en predictores train:", sum(is.na(train_fe %>% select(-any_of(c("ID", "GASTOFI_TOTAL"))))), "\n")
+cat("NAs en predictores test :", sum(is.na(test_fe %>% select(-any_of("ID")))), "\n")
+
+saveRDS(train_fe, "datos_train_fe.rds")
+saveRDS(test_fe,  "datos_test_fe.rds")
