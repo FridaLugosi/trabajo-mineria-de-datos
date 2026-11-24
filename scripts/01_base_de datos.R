@@ -1,157 +1,314 @@
-# scripts/01_base_de_datos.R
-
-source("scripts/00_setup.R")
 
 # 1. Carga y unificación de datos
-train <- read_csv("data/raw/train.csv") %>% mutate(df_type = "train")
-test  <- read_csv("data/raw/test.csv") %>% mutate(df_type = "test")
+train <- read_csv("train.csv") %>% mutate(df_type = "train")
+test <- read_csv("test.csv") %>% mutate(df_type = "test")
 
 datos <- bind_rows(train, test)
 
-# 2. Data Wrangling (Limpieza estructural y tipos)
-datos_limpios <- datos %>%
+library(tidyverse)
+library(skimr)
+library(visdat)
+
+# 1. Carga mejorada (capturando blancos y "NA" como nulos)
+train <- read_csv("train.csv", na = c("", "NA", " ", "N/A")) %>% mutate(df_type = "train")
+test <- read_csv("test.csv", na = c("", "NA", " ", "N/A")) %>% mutate(df_type = "test")
+
+datos <- bind_rows(train, test)
+
+# 2. Vistazo general a la estructura (tipos de dato por columna)
+glimpse(datos)
+
+#Quitamos las variables que son un solo número
+
+datos <- datos %>%
+  select(-ANYO, -MES)
+
+# 3. Resumen estadístico completo y recuento de NAs
+# skim() te dará una tabla brutal con el % de NAs, medias, percentiles e incluso mini-histogramas
+skim(datos)
+
+#Los NA de viaja_ son de personas que se saltaron todo el bloque entero por lo tanto de se tranforman a desconocido
+
+datos <- datos %>%
   mutate(
-    across(
-      c(starts_with("PAQ_"), LOW_COST, AVE, NESTR_PPAL, SITPROF, PAQUETE, GASTO_PAQ), 
-      ~replace_na(as.character(.x), "No aplica")
-    ),
-    across(starts_with("ACTI_"), ~replace_na(as.character(.x), "No aplica")),
-    across(starts_with("VIAJA_"), ~replace_na(as.character(.x), "No aplica")),
-    across(c(NIVELEST, RELAECON), ~replace_na(as.character(.x), "No aplica (menor de 16)")),
-  ) %>%
-  mutate(across(where(is.character) & !any_of(c("ID", "df_type")), as.factor))
-
-datos_limpios <- datos_limpios %>%
-  mutate(
-    es_trabajo = TIPOVIAJ %in% c("Trabajo", "Desplazamiento al centro de trabajo"),
-    es_estudio = TIPOVIAJ == "Estudio",
-    
-    PAGO_ALOJA = case_when(
-      !is.na(PAGO_ALOJA)           ~ as.character(PAGO_ALOJA),
-      es_estudio                    ~ "No preguntado",
-      !es_trabajo                   ~ "No aplica (viaje no laboral)",
-      GASTO_ALOJA == "No"          ~ "No aplica (sin gasto)",
-    ),
-    across(
-      c(PAGO_TRANS, PAGO_MANUT),
-      ~ case_when(
-        !is.na(.x)    ~ as.character(.x),
-        es_estudio     ~ "No preguntado",
-        !es_trabajo    ~ "No aplica (viaje no laboral)",
-      )
-    )
-  ) %>%
-  select(-es_trabajo, -es_estudio)
-
-
-LAB_TRABAJO   <- "No aplica (desplazamiento al trabajo)"
-LAB_PAQ_INCL  <- "No aplica (incluido en paquete)"
-LAB_COCHE     <- "No aplica (vehículo propio)"
-LAB_NOMERCADO <- "No aplica (alojamiento no de mercado)"
-LAB_SIN_PAQ   <- "No aplica (sin paquete)"
-LAB_PAQ_SINP  <- "No aplica (paquete sin componente principal)"
-LAB_NO_PAQ    <- "No aplica (no incluido en paquete)"
-
-alojamientos_no_mercado <- c(
-  "Vivienda en propiedad",
-  "Viviendas de familiares, amigos o empresa cedidas gratuitamente",
-  "Otros alojamientos no de mercado",
-  "Viviendas de uso compartido (multipropiedad)"
-)
-
-datos_limpios <- datos_limpios %>%
-  mutate(
-    f_trabajo   = TIPOVIAJ == "Desplazamiento al centro de trabajo" ,
-    f_paquete   = PAQUETE %in% "Sí",
-    f_ppal_tr   = PPAL_TRANSP_PAQ %in% "Sí",
-    f_ppal_al   = PPAL_ALOJA_PAQ %in% "Sí",
-    f_paq_tr    = PAQ_TRANSP %in% "Sí",
-    f_paq_al    = PAQ_ALOJA %in% "Sí",
-    f_coche     = TRANSPRIN %in% "Automóvil u otros vehículos particulares propios o cedidos",
-    f_nomercado = ALOJAPRIN %in% alojamientos_no_mercado,
-    f_salud = MOTIV == "Tratamiento de salud"
-
-  ) %>%
-  mutate(
-    across(
-      c(ANT_TRANSP, RESERV_TRANSP),   # Transport: own vehicle, or transport is the main part of a package
-      ~ case_when(
-        !is.na(.x) ~ as.character(.x),
-        f_trabajo  ~ LAB_TRABAJO,
-        f_ppal_tr  ~ LAB_PAQ_INCL,
-        f_coche    ~ LAB_COCHE,
-        TRUE       ~ NA_character_
-      )
-    ),
-    across(
-      c(ANT_ALOJA, RESERV_ALOJA),     # Lodging: non-market lodging, or lodging is the main part of a package
-      ~ case_when(
-        !is.na(.x)    ~ as.character(.x),
-        f_trabajo     ~ LAB_TRABAJO,
-        f_ppal_al     ~ LAB_PAQ_INCL,
-        f_nomercado   ~ LAB_NOMERCADO,
-        TRUE          ~ NA_character_
-      )
-    ),
-    across(
-      c(ANT_PAQ, RESERV_PAQ),
-      ~ case_when(
-        !is.na(.x)                        ~ as.character(.x),
-        f_trabajo                         ~ LAB_TRABAJO,
-        !f_paquete                        ~ LAB_SIN_PAQ,
-        f_paquete & !f_ppal_tr & !f_ppal_al ~ LAB_PAQ_SINP,
-        TRUE                              ~ NA_character_
-      )
-    ),
-    PPAL_TRANSP_PAQ = case_when(
-      !is.na(PPAL_TRANSP_PAQ) ~ as.character(PPAL_TRANSP_PAQ),
-      f_trabajo               ~ LAB_TRABAJO,
-      !f_paq_tr               ~ LAB_NO_PAQ,
-      TRUE                    ~ NA_character_
-    ),
-    PPAL_ALOJA_PAQ = case_when(
-      !is.na(PPAL_ALOJA_PAQ)  ~ as.character(PPAL_ALOJA_PAQ),
-      f_trabajo               ~ LAB_TRABAJO,
-      f_paq_al & f_nomercado  ~ LAB_NOMERCADO,
-      !f_paq_al               ~ LAB_NO_PAQ,
-      TRUE                    ~ NA_character_
-    ),
-    across(
-      starts_with("ACTI_"),
-      ~ case_when(
-        !is.na(.x) ~ as.character(.x),
-        f_trabajo  ~ LAB_TRABAJO,
-        f_salud    ~ "No aplica (tratamiento de salud)"
-      )
-    )
-  ) %>%
-  select(-starts_with("f_"))
-
-#Nueva variable del gasto
-datos_limpios <- datos_limpios %>%
-  mutate(
-    LOG_GAST_OF_TOTAL = if_else(df_type == "train", log1p(GASTOFI_TOTAL), NA_real_)
+    # Transformamos los NA del bloque VIAJA_ en una nueva categoría
+    across(starts_with("VIAJA_"), ~replace_na(.x, "Desconocido"))
   )
-#Transformación a factor
-vars_no_factor <- c(
-  "GRADO_SATISF", "GASTOFI_TOTAL", "LOG_GAST_OF_TOTAL", "EDAD", "NPERNOC", 
-  "MIEMV", "MIEMV_15MAS", "MIEMV_15MENOS", "MH", "ID", "df_type", "ANYO"
-)
-vars_a_factor <- setdiff(names(datos_limpios), vars_no_factor)
-datos_limpios[vars_a_factor] <- lapply(datos_limpios[vars_a_factor], as.factor)
+#Los NA de la variable PAQUETE han sido creador por culpa de que no han sido contestados es diferente a low_cost...
+datos <- datos %>%
+  mutate(PAQUETE = replace_na(PAQUETE, "Desconocido"))
 
-#Separación en dos bases de datos, una con todas las variables y la otra sin las variables redundantes
-datos_limpios_conTODAS <- datos_limpios
-datos_limpios_sin <- datos_limpios %>% select(-c(ANYO, MES, MIEMV, DESTESP, GASTO_PAQ, GRADO_SATISF, FIDELIDAD_DEST, MIEMV_15MAS, MIEMV_15MENOS))
+#En nestr_ppal se pasan todos los NA a no aplica ya que solo hay NA's cuando no duerme en hoteles o apartahotel pasa lo mismo en low_cost si no coje avion es no aplica AVE es igual
 
 
-# Comprobación de missings restantes (NAs reales a tratar)
-colSums(is.na(datos_limpios))
+# el questionario solo pregunta quien pago si es un viaje de trabajo
+datos <- datos %>%
+  mutate(
+    NESTR_PPAL = replace_na(NESTR_PPAL, "No aplica"),
+    LOW_COST = replace_na(LOW_COST, "No aplica"),
+    AVE = replace_na(AVE, "No aplica"),
+    across(starts_with("PAQ_"), ~replace_na(.x, "No aplica"))
+  )
 
-# 3. Exportación
-write_csv(datos_limpios, "data/processed/datos_limpios_conTODAS.csv")
-message("Datos limpios exportados a data/processed/datos_limpios_conTODAS.csv")
-write_csv(datos_limpios, "data/processed/datos_limpios_sin.csv")
-message("Datos limpios exportados a data/processed/datos_limpios_sin.csv")
+#Hemos descubierto que esto solo se reponde si es un viaje de trabajo 
 
+datos <- datos %>%
+  mutate(
+    # 1. ALOJAMIENTO
+    PAGO_ALOJA = case_when(
+      !is.na(PAGO_ALOJA) ~ PAGO_ALOJA,
+      !TIPOVIAJ %in% c("Trabajo", "Desplazamiento al centro de trabajo") ~ "No aplica",
+      GASTO_ALOJA == "No" ~ "No aplica",
+      is.na(PAGO_ALOJA) ~ "Desconocido"
+    ),
+    
+    # 2. TRANSPORTE
+    PAGO_TRANS = case_when(
+      !is.na(PAGO_TRANS) ~ PAGO_TRANS,
+      !TIPOVIAJ %in% c("Trabajo", "Desplazamiento al centro de trabajo") ~ "No aplica",
+      GASTO_TRANS == "No" ~ "No aplica",
+      is.na(PAGO_TRANS) ~ "Desconocido"
+    ),
+    
+    # 3. MANUTENCIÓN
+    PAGO_MANUT = case_when(
+      !is.na(PAGO_MANUT) ~ PAGO_MANUT,
+      !TIPOVIAJ %in% c("Trabajo", "Desplazamiento al centro de trabajo") ~ "No aplica",
+      GASTO_BAREST == "No" ~ "No aplica",
+      is.na(PAGO_MANUT) ~ "Desconocido"
+    )
+  )
+# El INE asume que si alguien viaja por un desplazamiento rutinario a su centro de trabajo, es imposible que lo haga contratando un paquete turístico.
+datos <- datos %>%
+  mutate(
+    GASTO_PAQ = case_when(
+      !is.na(GASTO_PAQ) ~ GASTO_PAQ,
+      # Los 134 que van al centro de trabajo no gastan en paquetes turísticos
+      TIPOVIAJ == "Desplazamiento al centro de trabajo" & is.na(GASTO_PAQ) ~ "No",
+      
+      # Por si hubiera algún otro NA despistado
+      is.na(GASTO_PAQ) ~ "Desconocido"
+    )
+  )
 
+datos <- datos %>%
+  mutate(
+    # 1. ANTELACIÓN DEL ALOJAMIENTO
+    ANT_ALOJA = case_when(
+      !is.na(ANT_ALOJA) ~ ANT_ALOJA,
+      
+      # Si no duermen, no hay reserva
+      NPERNOC == 0 ~ "No aplica",
+      
+      # Si el hotel va en el paquete, se gestiona en las variables _PAQ
+      PAQ_ALOJA == "Sí" ~ "No aplica",
+      
+      # Si van a su casa o de invitados, no hay reserva de mercado
+      ALOJAPRIN %in% c("Vivienda en propiedad", 
+                       "Viviendas de familiares, amigos o empresa cedidas gratuitamente", 
+                       "Viviendas de uso compartido (multipropiedad)",
+                       "Otros alojamientos no de mercado",
+                       "Viviendas intercambiadas") ~ "No aplica",
+      
+      # Los que durmieron en hotel/apartamento de pago y lo dejaron en blanco
+      is.na(ANT_ALOJA) ~ "Desconocido"
+    ),
+    
+    # 2. MÉTODO DE RESERVA DEL ALOJAMIENTO (Reglas idénticas)
+    RESERV_ALOJA = case_when(
+      !is.na(RESERV_ALOJA) ~ RESERV_ALOJA,
+      
+      NPERNOC == 0 ~ "No aplica",
+      PAQ_ALOJA == "Sí" ~ "No aplica",
+      ALOJAPRIN %in% c("Vivienda en propiedad",
+                       "Viviendas de familiares, amigos o empresa cedidas gratuitamente",
+                       "Viviendas de uso compartido (multipropiedad)",
+                       "Otros alojamientos no de mercado",
+                       "Viviendas intercambiadas") ~ "No aplica",
+      
+      is.na(RESERV_ALOJA) ~ "Desconocido"
+    )
+  )
+datos <- datos %>%
+  mutate(
+    # 1. ANTELACIÓN DEL ALOJAMIENTO
+    ANT_ALOJA = case_when(
+      !is.na(ANT_ALOJA) ~ ANT_ALOJA,
+      
+      # Si no duermen, no hay reserva
+      NPERNOC == 0 ~ "No aplica",
+      
+      # Si el hotel va en el paquete, se gestiona en las variables _PAQ
+      PAQ_ALOJA == "Sí" ~ "No aplica",
+      
+      # Si van a su casa o de invitados, no hay reserva de mercado
+      ALOJAPRIN %in% c("Vivienda en propiedad", 
+                       "Viviendas de familiares, amigos o empresa cedidas gratuitamente", 
+                       "Viviendas de uso compartido (multipropiedad)",
+                       "Otros alojamientos no de mercado",
+                       "Viviendas intercambiadas") ~ "No aplica",
+      
+      # Los que durmieron en hotel/apartamento de pago y lo dejaron en blanco
+      is.na(ANT_ALOJA) ~ "Desconocido"
+    ),
+    
+    # 2. MÉTODO DE RESERVA DEL ALOJAMIENTO (Reglas idénticas)
+    RESERV_ALOJA = case_when(
+      !is.na(RESERV_ALOJA) ~ RESERV_ALOJA,
+      
+      NPERNOC == 0 ~ "No aplica",
+      PAQ_ALOJA == "Sí" ~ "No aplica",
+      ALOJAPRIN %in% c("Vivienda en propiedad", 
+                       "Viviendas de familiares, amigos o empresa cedidas gratuitamente", 
+                       "Viviendas de uso compartido (multipropiedad)",
+                       "Otros alojamientos no de mercado",
+                       "Viviendas intercambiadas") ~ "No aplica",
+      
+      is.na(RESERV_ALOJA) ~ "Desconocido"
+    )
+  )
+datos <- datos %>%
+  mutate(
+    PPAL_TRANSP_PAQ = case_when(
+      # 1. Si ya han contestado (los 188 casos), lo dejamos tal cual
+      !is.na(PPAL_TRANSP_PAQ) ~ PPAL_TRANSP_PAQ,
+      
+      # 2. Si su paquete NO incluía transporte (o ni siquiera tenían paquete) -> No aplica
+      PAQ_TRANSP %in% c("No", "No aplica") ~ "No aplica",
+      
+      # (Opcional) Si PAQ_TRANSP era "Sí" pero se dejaron esta en blanco
+      is.na(PPAL_TRANSP_PAQ) ~ "Desconocido"
+    )
+  )
+datos %>%
+  filter(is.na(ANT_TRANSP)) %>%
+  count(TRANSPRIN, PAQ_TRANSP, sort = TRUE)
+
+datos <- datos %>%
+  mutate(
+    # Antelación de la contratación del transporte[cite: 1]
+    ANT_TRANSP = case_when(
+      !is.na(ANT_TRANSP) ~ ANT_TRANSP,
+      PAQ_TRANSP == "Sí" ~ "No aplica",
+      TRANSPRIN == "Automóvil u otros vehículos particulares propios o cedidos" ~ "No aplica",
+      is.na(ANT_TRANSP) ~ "Desconocido"
+    ),
+    
+    # Modalidad de reserva del transporte[cite: 1]
+    RESERV_TRANSP = case_when(
+      !is.na(RESERV_TRANSP) ~ RESERV_TRANSP,
+      PAQ_TRANSP == "Sí" ~ "No aplica",
+      TRANSPRIN == "Automóvil u otros vehículos particulares propios o cedidos" ~ "No aplica",
+      is.na(RESERV_TRANSP) ~ "Desconocido"
+    )
+  )
+datos %>%
+  filter(is.na(PPAL_ALOJA_PAQ)) %>%
+  count(PAQUETE, PAQ_ALOJA, NPERNOC == 0, sort = TRUE)
+datos <- datos %>%
+  mutate(
+    PPAL_ALOJA_PAQ = case_when(
+      !is.na(PPAL_ALOJA_PAQ) ~ PPAL_ALOJA_PAQ,
+      NPERNOC == 0 ~ "No aplica",
+      PAQUETE == "No" ~ "No aplica",
+      PAQ_ALOJA %in% c("No", "No aplica") ~ "No aplica",
+      is.na(PPAL_ALOJA_PAQ) ~ "Desconocido"
+    )
+  )
+datos %>%
+  filter(is.na(ANT_PAQ)) %>%
+  count(PAQUETE, useNA = "always")
+datos <- datos %>%
+  mutate(
+    # Antelación en la contratación del paquete turístico[cite: 1]
+    ANT_PAQ = case_when(
+      !is.na(ANT_PAQ) ~ ANT_PAQ,
+      PAQUETE == "No" ~ "No aplica",
+      is.na(ANT_PAQ) ~ "Desconocido"
+    ),
+    
+    # Modalidad utilizada para reservar el paquete turístico[cite: 1]
+    RESERV_PAQ = case_when(
+      !is.na(RESERV_PAQ) ~ RESERV_PAQ,
+      PAQUETE == "No" ~ "No aplica",
+      is.na(RESERV_PAQ) ~ "Desconocido"
+    )
+  )
+datos %>%
+  filter(is.na(ACTI_GOLF)) %>%
+  count(TIPOVIAJ, MOTIV, NPERNOC == 0, sort = TRUE)
+datos <- datos %>%
+  mutate(
+    across(starts_with("ACTI_"), ~replace_na(.x, "Desconocido"))
+  )
+datos %>%
+  filter(is.na(FIDELIDAD_DEST)) %>%
+  count(TIPOVIAJ, ALOJAPRIN, NPERNOC == 0, sort = TRUE)
+datos <- datos %>%
+  mutate(
+    FIDELIDAD_DEST = case_when(
+      !is.na(FIDELIDAD_DEST) ~ FIDELIDAD_DEST,
+      TIPOVIAJ == "Desplazamiento al centro de trabajo" ~ "No aplica", # <-- Ajustar según lo que salga
+      is.na(FIDELIDAD_DEST) ~ "Desconocido"
+    )
+  )
+datos <- datos %>%
+  mutate(
+    NIVELEST = case_when(
+      !is.na(NIVELEST) ~ NIVELEST,
+      EDAD < 15 ~ "No aplica", # <-- Ajusta el corte (15 o 16) según lo que te salga arriba
+      is.na(NIVELEST) ~ "Desconocido"
+    ),
+    
+    RELAECON = case_when(
+      !is.na(RELAECON) ~ RELAECON,
+      EDAD < 15 ~ "No aplica", # <-- Mismo corte de edad
+      is.na(RELAECON) ~ "Desconocido"
+    )
+  )
+datos <- datos %>%
+  mutate(
+    SITPROF = case_when(
+      !is.na(SITPROF) ~ SITPROF,
+      RELAECON %in% c("Jubilado", "Resto inactivos", "Parado") ~ "No aplica",
+      is.na(SITPROF) ~ "Desconocido"
+    )
+  )
+datos %>%
+  filter(is.na(GRADO_SATISF)) %>%
+  count(TIPOVIAJ, is.na(FIDELIDAD_DEST), sort = TRUE)
+datos <- datos %>%
+  mutate(
+    GRADO_SATISF_NA = if_else(is.na(GRADO_SATISF), 1L, 0L),
+    GRADO_SATISF = replace_na(GRADO_SATISF, median(GRADO_SATISF, na.rm = TRUE))
+  )
+
+# ==============================================================================
+# 8. PREPARACIÓN FINAL Y SEPARACIÓN EN TRAIN Y TEST
+# ==============================================================================
+
+# 1. Asegurar que no queda ningún NA suelto en las variables predictoras
+# (GASTOFI_TOTAL seguirá teniendo NAs únicamente en las filas de test)
+datos <- datos %>%
+  mutate(
+    across(where(is.character) & !all_of(c("ID", "df_type")), ~replace_na(.x, "Desconocido")),
+    across(where(is.character) & !all_of(c("ID", "df_type")), as.factor)
+  )
+
+# 2. Separar de nuevo en train y test
+train_limpio <- datos %>%
+  filter(df_type == "train") %>%
+  select(-df_type)
+
+test_limpio <- datos %>%
+  filter(df_type == "test") %>%
+  select(-df_type, -GASTOFI_TOTAL) # Eliminamos el target vacío de test
+
+# 3. Verificación final antes de guardar
+stopifnot(sum(is.na(train_limpio)) == 0)
+stopifnot(sum(is.na(test_limpio)) == 0)
+cat("Filas train:", nrow(train_limpio), "| Filas test:", nrow(test_limpio), "\n")
+
+# 4. Guardar en formato .rds (conserva los tipos de datos y niveles de los factores)
+saveRDS(train_limpio, "datos_train_limpio.rds")
+saveRDS(test_limpio, "datos_test_limpio.rds")
