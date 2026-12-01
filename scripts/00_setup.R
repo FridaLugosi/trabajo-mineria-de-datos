@@ -1,32 +1,28 @@
-# scripts/00_setup.R
-# Este script instala (si es necesario) y carga todas las librerías del proyecto
+# ==============================================================================
+# 00_setup.R — Instalación, carga de librerías y verificación de carpetas
+# ==============================================================================
 
-# 1. Definimos la lista de paquetes que vamos a usar
-paquetes <- 
-  c("tidyverse", 
-    "tidymodels", 
-    "corrplot", 
-    "skimr",
-    "visdat",
-    "SmartEDA",
-    "caret",
-    "mice",
-    "missForest",
-    "VIM",
-    "inspectdf"
-    )
+paquetes <- c(
+  "tidyverse",
+  "skimr",
+  "patchwork",
+  "isotree",
+  "ranger",
+  "lightgbm"
+)
 
-# 2. Comprobamos cuáles de esos paquetes NO están instalados en el ordenador
-paquetes_faltantes <- paquetes[!(paquetes %in% installed.packages()[,"Package"])]
+paquetes_faltantes <- paquetes[!(paquetes %in% installed.packages()[, "Package"])]
 
-# 3. Si falta alguno, se instala automáticamente
 if (length(paquetes_faltantes) > 0) {
   install.packages(paquetes_faltantes)
 }
 
-# 4. Bucle para cargar todas las librerías de la lista
-for (paquete in paquetes) {
-  library(paquete, character.only = TRUE)
-}
+invisible(lapply(paquetes, function(p) {
+  suppressPackageStartupMessages(library(p, character.only = TRUE))
+}))
 
-message("Librerías instaladas y cargadas correctamente.")
+# Asegurar que existen las carpetas de salida
+dir.create("data/processed", recursive = TRUE, showWarnings = FALSE)
+dir.create("submissions",    recursive = TRUE, showWarnings = FALSE)
+
+message("Setup completado: librerías cargadas y carpetas verificadas.")
