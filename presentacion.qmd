@@ -1,0 +1,850 @@
+---
+title: "Predicción del Gasto Turístico Total"
+subtitle: "Del análisis exploratorio a un ensamble LightGBM robusto y reproducible"
+author: "Grupo 7: Jeremy y Pau"
+date: today
+format:
+  revealjs:
+    theme: [default, custom.scss]
+    slide-level: 2
+    slide-number: c/t
+    transition: fade
+    width: 1280
+    height: 720
+    margin: 0.06
+    highlight-style: github-dark
+    code-overflow: wrap
+    footer: "Predicción de GASTOFI_TOTAL · Encuesta de Turismo de Residentes (INE)"
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r setup}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(scales)
+library(patchwork)
+
+# Carga directa de artefactos reales (sin reentrenar modelos)
+tr     <- readRDS("data/processed/train_features.rds")
+te     <- readRDS("data/processed/test_features.rds")
+res_v8 <- readRDS("data/processed/resultados_ensamble_v8.rds")
+
+y_tr    <- tr$GASTOFI_TOTAL
+rmse_v8 <- sqrt(mean((y_tr - res_v8$oof)^2))
+
+# Estadísticos exactos de 02_eda_y_outliers.R calculados en vivo
+q1_y       <- quantile(y_tr, 0.25)
+q3_y       <- quantile(y_tr, 0.75)
+iqr_y      <- q3_y - q1_y
+umbral_iqr <- q3_y + 1.5 * iqr_y
+n_iqr      <- sum(y_tr > umbral_iqr)
+pct_iqr    <- 100 * n_iqr / nrow(tr)
+p99_y      <- quantile(y_tr, 0.99)
+
+# Paleta alineada con custom.scss
+col_navy <- "#0F172A"
+col_blue <- "#0284C7"
+col_teal <- "#0D9488"
+col_amb  <- "#D97706"
+col_red  <- "#DC2626"
+col_gray <- "#64748B"
+
+theme_pres <- theme_minimal(base_size = 12.5) +
+  theme(
+    plot.background  = element_rect(fill = "#F8FAFC", color = NA),
+    panel.background = element_rect(fill = "#F8FAFC", color = NA),
+    panel.grid.minor = element_blank(),
+    panel.grid.major = element_line(color = "#E2E8F0"),
+    plot.title       = element_text(face = "bold", color = col_navy, size = 13.5),
+    plot.subtitle    = element_text(color = col_gray, size = 10.5),
+    axis.title       = element_text(color = col_navy, face = "bold", size = 11),
+    axis.text        = element_text(color = "#334155")
+  )
+theme_set(theme_pres)
+```
+
+##  {.center background-gradient="linear-gradient(135deg, #0F172A 0%, #1E3A5F 100%)"}
+
+:::::::::::: {style="color: #F8FAFC; text-align: left; padding: 0.4em 0.8em;"}
+::: {style="display: inline-block; font-size: 0.55em; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #38BDF8; background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.35); padding: 0.25em 0.8em; border-radius: 999px; margin-bottom: 0.8em;"}
+Grupo 7
+:::
+
+::: {style="font-size: 1.55em; font-weight: 800; color: #FFFFFF; line-height: 1.12; margin-bottom: 0.35em;"}
+Predicción del Gasto Turístico Total (`GASTOFI_TOTAL`)
+:::
+
+::: {style="font-size: 0.78em; color: #CBD5E1; margin-bottom: 1.1em; border-bottom: 2px solid #0D9488; padding-bottom: 0.55em;"}
+Minería de Datos · Microdatos ETR (INE) · Métrica: RMSE (€)
+:::
+
+::::::: {style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em; font-size: 0.6em; margin-bottom: 1em;"}
+:::: {style="background: rgba(255,255,255,0.07); border-left: 3px solid #38BDF8; padding: 0.55em 0.8em; border-radius: 6px; display: flex; align-items: center;"}
+::: {}
+<strong style="color: #FFFFFF; font-size: 1.1em;">Heinz Jeremy Calderón Peña</strong><br>LMU München <em>(Erasmus)</em><br>[hei.calderon\@campus.lmu.de]{style="color: #94A3B8;"}
+:::
+::::
+
+:::: {style="background: rgba(255,255,255,0.07); border-left: 3px solid #0D9488; padding: 0.55em 0.8em; border-radius: 6px; display: flex; align-items: center;"}
+::: {}
+<strong style="color: #FFFFFF; font-size: 1.1em;">Pau Mateu</strong><br>[pmateuco41\@alumnes.ub.edu]{style="color: #94A3B8;"}
+:::
+::::
+:::::::
+
+::: {style="font-size: 0.6em; color: #E2E8F0;"}
+🔗 <strong>GitHub del grupo:</strong> <a href="https://github.com/FridaLugosi/trabajo-mineria-de-datos" style="color: #7DD3FC; text-decoration: underline;"><https://github.com/FridaLugosi/trabajo-mineria-de-datos></a>
+:::
+::::::::::::
+
+## Resumen Ejecutivo {.portada}
+
+Predecir el gasto turístico total (`GASTOFI_TOTAL`) bajo métrica **RMSE** sobre microdatos de la Encuesta de Turismo de Residentes (`6.034` viajes en *train*, `1.509` en *test*).
+
+:::::::::::: kpi-grid
+::::: {.kpi-card .win}
+::: kpi-val
+175,66 €
+:::
+
+::: kpi-lbl
+Mejor Public LB en Kaggle (Top 2)
+:::
+:::::
+
+::::: kpi-card
+::: kpi-val
+`r formatC(rmse_v8, format = "f", digits = 2, decimal.mark = ",")` €
+:::
+
+::: kpi-lbl
+CV 10-Fold OOF · Ensamble v8 (180 modelos)
+:::
+:::::
+
+::::: {.kpi-card .warn}
+::: kpi-val
+-10,94 €
+:::
+
+::: kpi-lbl
+Reducción en Kaggle frente al baseline v1
+:::
+:::::
+::::::::::::
+
+::: box-key
+**Hilo conductor:** en un problema dominado por la cola alta, las mayores ganancias vinieron de **respetar la lógica estructural del cuestionario (`01_`)**, **no recortar outliers reales (`02_`)**, crear **variables guiadas por residuos (`03_`)** y estabilizar un **ensamble multiplicativo sin fugas (`04_`)**.
+:::
+
+------------------------------------------------------------------------
+
+##  {.bloque .center background-gradient="linear-gradient(135deg, #0F172A 0%, #1E3A5F 100%)"}
+
+::: bloque-kicker
+PARTE 1 · DATOS Y DIAGNÓSTICO
+:::
+
+::: bloque-title
+Limpieza, EDA y análisis de outliers
+:::
+
+::: bloque-list
+- Imputación estructural INE sin fugas (`01_limpieza.R`)
+- Anatomía del gasto, outliers y soporte (`02_eda_y_outliers.R`)
+- Primeras pruebas clásicas y evidencia sobre datos crudos
+:::
+
+------------------------------------------------------------------------
+
+## Limpieza estructural INE (`01_limpieza.R`): 0 NAs sin fuga
+
+En la encuesta ETR, casi todos los `NA` no son datos perdidos sino **saltos lógicos del cuestionario**. Tratarlos como un nivel genérico destruye señal:
+
+:::::: columns
+::: {.column width="54%"}
+| Bloque con `NA` | Regla del cuestionario INE | Imputación |
+|:-----------------------|:-----------------------|:-----------------------|
+| `VIAJA_*` y `PAQUETE` | 134 `NA` = 100% desplazamiento laboral | `"No aplica"` |
+| `ACTI_*` (26 cols.) | 100% `NA` en trabajo y motivos de salud | `"No aplica"` |
+| `NIVELEST` / `RELAECON` | Los 37 `NA` corresponden a `EDAD == 15` | `"No aplica"` |
+| `PAGO_*`, `ANT_*`, `RESERV_*` | Saltos por tipo de viaje, paquete o coche propio | `"No aplica"` |
+| `GRADO_SATISF` | Mediana **solo sobre *train*** + flag de estado | Sin *leakage* |
+:::
+
+:::: {.column width="46%"}
+``` {.r code-line-numbers="true"}
+# Salto estructural vs. missing real
+ACTI_* = case_when(
+  !is.na(.x)                ~ .x,
+  .es_commuting | .es_salud ~ "No aplica",
+  TRUE                      ~ "Desconocido"
+)
+
+# Imputación numérica solo desde train
+med_tr <- median(
+  datos$GRADO_SATISF[df == "train"],
+  na.rm = TRUE
+)
+GRADO_SATISF = replace_na(GRADO_SATISF, med_tr)
+```
+
+::: box-key
+**Resultado:** se eliminan constantes (`ANYO`, `MES`), se alinean factores entre *train* y *test* y se exporta con **0 NAs**.
+:::
+::::
+::::::
+
+------------------------------------------------------------------------
+
+## EDA 1 · Anatomía del gasto (`02_eda_y_outliers.R`)
+
+```{r plot-eda-distribucion, fig.width=11.5, fig.height=3.85, dpi=180}
+p1 <- ggplot(tr, aes(x = GASTOFI_TOTAL)) +
+  geom_histogram(bins = 55, fill = col_blue, alpha = 0.88, color = "white", linewidth = 0.2) +
+  geom_vline(xintercept = median(y_tr), color = col_navy, linetype = "dashed", linewidth = 0.85) +
+  geom_vline(xintercept = mean(y_tr),   color = col_amb,  linetype = "solid",  linewidth = 0.9) +
+  annotate("text", x = median(y_tr) + 120, y = 920,
+           label = paste0("Mediana: ", round(median(y_tr)), " €"),
+           hjust = 0, size = 3.5, color = col_navy, fontface = "bold") +
+  annotate("text", x = mean(y_tr) + 120, y = 760,
+           label = paste0("Media: ", round(mean(y_tr)), " €"),
+           hjust = 0, size = 3.5, color = col_amb, fontface = "bold") +
+  scale_x_continuous(labels = label_number(suffix = " €", big.mark = "."), limits = c(0, 4500)) +
+  labs(title = "Distribución original (GASTOFI_TOTAL)",
+       subtitle = sprintf("0 negativos · 0 ceros · p99: %s € · Máx: %s €",
+                          format(round(p99_y), big.mark = "."),
+                          format(round(max(y_tr)), big.mark = ".")),
+       x = "Gasto total del viaje (€)", y = "Frecuencia")
+
+p2 <- ggplot(tr, aes(x = log1p(GASTOFI_TOTAL))) +
+  geom_histogram(bins = 50, fill = col_teal, alpha = 0.88, color = "white", linewidth = 0.2) +
+  geom_vline(xintercept = median(log1p(y_tr)), color = col_navy, linetype = "dashed", linewidth = 0.85) +
+  labs(title = "Escala logarítmica: log1p(GASTOFI_TOTAL)",
+       subtitle = "Comportamiento casi simétrico → estructura multiplicativa del gasto",
+       x = "log(1 + GASTOFI_TOTAL)", y = "Frecuencia")
+
+p1 + p2 + plot_layout(widths = c(1.08, 1))
+```
+
+::: box-key
+**Lectura clave:** no existen ceros ni negativos (`min > 0`). La fuerte asimetría derecha desaparece al aplicar `log1p`, lo que anticipa una estructura **multiplicativa** donde la cola derecha dominará el error cuadrático.
+:::
+
+------------------------------------------------------------------------
+
+## EDA 2 · Outliers, peso en el MSE y soporte (`02_`)
+
+```{r plot-eda-outliers-mse, fig.width=11.6, fig.height=3.9, dpi=180}
+df_out <- tr %>%
+  mutate(es_iqr = if_else(GASTOFI_TOTAL > umbral_iqr, "Outlier IQR (>1,5x)", "Rango IQR"))
+
+p_scat <- ggplot(df_out, aes(x = NPERNOC, y = GASTOFI_TOTAL, color = es_iqr)) +
+  geom_point(alpha = 0.55, size = 1.6) +
+  geom_hline(yintercept = umbral_iqr, linetype = "dashed", color = col_red, linewidth = 0.7) +
+  annotate("rect", xmin = 94, xmax = 178, ymin = 0, ymax = Inf, fill = col_amb, alpha = 0.14) +
+  annotate("text", x = 136, y = 5200, label = "Solo en Test\n(hasta 174 noches)",
+           size = 3.2, fontface = "bold", color = col_amb) +
+  scale_color_manual(values = c("Rango IQR" = col_blue, "Outlier IQR (>1,5x)" = col_red)) +
+  scale_y_continuous(labels = label_number(suffix = " €", big.mark = ".")) +
+  coord_cartesian(xlim = c(0, 178)) +
+  labs(title = "Pernoctaciones vs. Gasto y detección de extremos",
+       subtitle = sprintf("IQR 1,5x: %d viajes (%.1f%%) · Isolation Forest: Top 5%% multivariante",
+                          n_iqr, pct_iqr),
+       x = "Número de pernoctaciones (NPERNOC)", y = "Gasto total (€)", color = NULL) +
+  theme(legend.position = "top")
+
+err2_tot <- sum((y_tr - res_v8$oof)^2)
+df_mse <- tibble(y = y_tr, err2 = (y_tr - res_v8$oof)^2) %>%
+  mutate(tramo = cut(y, c(-Inf, 300, 600, 1000, 1800, Inf),
+                     labels = c("<=300 €", "300–600", "600–1k", "1k–1,8k", ">1.800 €"))) %>%
+  group_by(tramo) %>%
+  summarise(pct_viajes = n() / nrow(tr), pct_mse = sum(err2) / err2_tot, .groups = "drop") %>%
+  pivot_longer(c(pct_viajes, pct_mse), names_to = "metrica", values_to = "pct") %>%
+  mutate(metrica = if_else(metrica == "pct_viajes", "% de viajes", "% del MSE total"))
+
+p_mse <- ggplot(df_mse, aes(x = tramo, y = pct, fill = metrica)) +
+  geom_col(position = position_dodge(width = 0.72), width = 0.65) +
+  geom_text(aes(label = percent(pct, accuracy = 0.1)),
+            position = position_dodge(width = 0.72), vjust = -0.35, size = 3.1, fontface = "bold", color = col_navy) +
+  scale_fill_manual(values = c("% de viajes" = "#CBD5E1", "% del MSE total" = col_red)) +
+  scale_y_continuous(labels = percent_format(accuracy = 1), limits = c(0, 0.56)) +
+  labs(title = "Dónde se decide el RMSE",
+       subtitle = "El ~11,8% de viajes > 1.000 € concentra el 71% del MSE",
+       x = NULL, y = NULL, fill = NULL) +
+  theme(legend.position = "top")
+
+p_scat + p_mse + plot_layout(widths = c(1.12, 1))
+```
+
+::: box-warn
+**Decisión de `02_eda_y_outliers.R`:** la inspección del Top 1% (`IQR` + `Isolation Forest`) confirma que son viajes reales (intercontinentales, cruceros, hoteles de 5 estrellas). **No se eliminan ni winsorizan**: recortarlos sesgaría el `71%` del MSE. Además, *test* alcanza `174 noches` frente a `93` en *train*.
+:::
+
+------------------------------------------------------------------------
+
+## Variables propias clave (`03_feature_engineering.R`)
+
+**33 variables creadas**, estas 6 concentran la ganancia real:
+
+:::::: columns
+::: {.column width="49%"}
+| Variable creada | Qué aporta al modelo |
+|:-----------------------------------|:-----------------------------------|
+| `noches_pago_x_alcance` | **Top 1 en ganancia (\~42%):** pendiente real de coste por destino y noche pagada |
+| `noches_pago_x_estrellas` | Distingue estancias largas en hotel 5 estrellas frente a hostal o pensión |
+| `inv_viaj` y `np_pago_por_viaj` | Economías de escala del grupo, **protegido** si hay paquete (pago por persona) |
+| `es_aloj_pago` y `ALOJ_CATEGORIA` | Separa estancia gratuita de pago y corrige **cruceros** |
+| `n_partidas_gasto` | Cuenta cuántas partidas de gasto están activas (`0–7`: intensidad real) |
+| `n_pagos_empresa` y `es_multietapa` | Identifica viajes pagados por empresa y sobrecoste de rutas con varias paradas |
+:::
+
+:::: {.column width="51%"}
+```{r plot-vars-creadas, fig.width=6.4, fig.height=3.65, dpi=180}
+vars_comp <- c(
+  "noches_pago_x_alcance"   = "noches_pago_x_alcance",
+  "noches_aloj_pago"        = "noches_aloj_pago",
+  "np_pago_por_viaj"        = "np_pago_por_viaj",
+  "noches_pago_x_estrellas" = "noches_pago_x_estrellas",
+  "n_partidas_gasto"        = "n_partidas_gasto",
+  "alcance_viaje"           = "alcance_viaje",
+  "es_aloj_pago"            = "es_aloj_pago",
+  "n_acti_alto_gasto"       = "n_acti_alto_gasto",
+  "NPERNOC"                 = "NPERNOC (original)"
+)
+
+df_cor <- tibble(
+  col   = names(vars_comp),
+  etiq  = unname(vars_comp),
+  r     = sapply(names(vars_comp), function(v) cor(as.numeric(tr[[v]]), y_tr)),
+  tipo  = if_else(names(vars_comp) == "NPERNOC", "Variable original", "Creada en 03_")
+)
+
+ggplot(df_cor, aes(x = reorder(etiq, r), y = r, fill = tipo)) +
+  geom_col(width = 0.66) +
+  geom_text(aes(label = sprintf("r = %.2f", r)),
+            hjust = -0.1, size = 3.2, fontface = "bold", color = col_navy) +
+  coord_flip() +
+  scale_fill_manual(values = c("Variable original" = "#94A3B8", "Creada en 03_" = col_teal)) +
+  scale_y_continuous(limits = c(0, max(df_cor$r) * 1.24)) +
+  labs(title = "Señal lineal con el gasto: creadas vs. original",
+       subtitle = "Correlación de Pearson (r) con GASTOFI_TOTAL en train",
+       x = NULL, y = "Correlación (r)", fill = NULL) +
+  theme(legend.position = "top")
+```
+
+::: {.box-key style="font-size: 0.68em; margin-top: 0.3em; padding: 0.45em 0.75em;"}
+**Por qué funcionó:** `NPERNOC` mezcla casa gratis con hoteles en América; aislar noches de pago e interacciones multiplica la señal antes del primer árbol.
+:::
+::::
+::::::
+
+------------------------------------------------------------------------
+
+## Primeras pruebas: modelos clásicos y sus límites
+
+Antes de pasar al *gradient boosting*, contrastamos tres enfoques clásicos sobre los datos limpios para diagnosticar los cuellos de botella del problema:
+
+::::::::: kpi-grid
+:::: info-card
+::: card-title
+1.  Regresión Lineal
+:::
+
+- Rápida y útil para verificar signos económicos básicos (`noches`, `destino`, `paquete`).
+- **Freno:** asume aditividad lineal y **extrapola sin control** al pasar de 93 a 174 noches en *test*.
+::::
+
+:::: info-card
+::: card-title
+2.  KNN (Vecinos)
+:::
+
+- Funciona de forma razonable en escapadas domésticas cortas con perfiles repetidos.
+- **Freno:** sufre con **\~100 variables categóricas** (52 provincias) y aplasta la cola cara al promediar vecinos.
+::::
+
+:::: info-card
+::: card-title
+3.  Random Forest
+:::
+
+- Robusto frente a outliers y sin explosiones en estancias largas (`173,2 €` en CV).
+- **Freno:** el promediado paralelo de árboles **comprime sistemáticamente** los viajes \> 2.500 €.
+::::
+:::::::::
+
+::: box-key
+**Conclusión de la Parte 1:** el problema exige un modelo basado en árboles (inmune a extrapolar en 174 noches), capaz de gestionar categóricas nativas y con **aprendizaje secuencial (boosting)** para alcanzar la cola alta.
+:::
+
+------------------------------------------------------------------------
+
+## Evidencia sobre datos crudos: por qué fallan LM y GLM
+
+```{r plot-raw-disaster, fig.width=11.6, fig.height=4.2, dpi=180}
+raw_tr <- readr::read_csv("data/raw/train.csv", show_col_types = FALSE)
+raw_te <- readr::read_csv("data/raw/test.csv",  show_col_types = FALSE)
+
+# Ajuste directo sobre variables crudas (sin feature engineering ni acotado)
+df_lm_tr <- raw_tr %>%
+  select(ID, GASTOFI_TOTAL, NPERNOC, PAISDEST, ALOJAPRIN, TRANSPRIN, MIEMV) %>%
+  drop_na() %>%
+  mutate(across(c(PAISDEST, ALOJAPRIN, TRANSPRIN), as.factor))
+
+mod_lm  <- lm(GASTOFI_TOTAL ~ NPERNOC + PAISDEST + ALOJAPRIN + TRANSPRIN + MIEMV,
+              data = df_lm_tr)
+mod_glm <- glm(GASTOFI_TOTAL ~ NPERNOC + PAISDEST + ALOJAPRIN + TRANSPRIN + MIEMV,
+               data = df_lm_tr, family = quasipoisson(link = "log"))
+
+pred_lm_tr <- as.numeric(predict(mod_lm, newdata = df_lm_tr))
+n_neg_lm   <- sum(pred_lm_tr < 0)
+rmse_lm_tr <- sqrt(mean((df_lm_tr$GASTOFI_TOTAL - pred_lm_tr)^2))
+
+# Panel A: Extrapolación en España + vivienda gratuita (1 a 174 noches)
+aloj_free <- c(
+  "Vivienda en propiedad",
+  "Viviendas de familiares, amigos o empresa cedidas gratuitamente"
+)
+
+grid_extrap <- tibble(
+  NPERNOC   = 1:174,
+  PAISDEST  = factor("España", levels = levels(df_lm_tr$PAISDEST)),
+  ALOJAPRIN = factor("Vivienda en propiedad", levels = levels(df_lm_tr$ALOJAPRIN)),
+  TRANSPRIN = factor("Automóvil u otros vehículos particulares propios o cedidos",
+                     levels = levels(df_lm_tr$TRANSPRIN)),
+  MIEMV     = 2
+) %>%
+  mutate(
+    LM  = as.numeric(predict(mod_lm,  newdata = .)),
+    GLM = as.numeric(predict(mod_glm, newdata = ., type = "response"))
+  )
+
+glm_174 <- tail(grid_extrap$GLM, 1)
+lm_174  <- tail(grid_extrap$LM, 1)
+
+df_train_free <- raw_tr %>%
+  filter(PAISDEST == "España", ALOJAPRIN %in% aloj_free)
+
+df_test_v8 <- raw_te %>%
+  mutate(pred_v8 = res_v8$pred) %>%
+  filter(PAISDEST == "España", ALOJAPRIN %in% aloj_free)
+
+p_extrap <- ggplot() +
+  annotate("rect", xmin = 94, xmax = 178, ymin = 0, ymax = Inf, fill = col_amb, alpha = 0.12) +
+  geom_point(data = df_train_free, aes(x = NPERNOC, y = GASTOFI_TOTAL),
+             color = "#94A3B8", alpha = 0.35, size = 1.4) +
+  geom_line(data = grid_extrap, aes(x = NPERNOC, y = LM,  color = "Regresión Lineal (LM)"),
+            linewidth = 1.15, linetype = "dashed") +
+  geom_line(data = grid_extrap, aes(x = NPERNOC, y = GLM, color = "GLM Log-Poisson"),
+            linewidth = 1.15) +
+  geom_point(data = df_test_v8, aes(x = NPERNOC, y = pred_v8, color = "LightGBM v8 (Test)"),
+             size = 2.1, alpha = 0.85) +
+  annotate("text", x = 136, y = 5750,
+           label = sprintf("En 174 noches:\nGLM: %s €\nLM: %s €\nv8: ~814 €",
+                           format(round(glm_174), big.mark = "."),
+                           format(round(lm_174),  big.mark = ".")),
+           size = 3.1, fontface = "bold", color = col_navy, lineheight = 1.15) +
+  scale_color_manual(values = c(
+    "Regresión Lineal (LM)" = col_red,
+    "GLM Log-Poisson"       = col_amb,
+    "LightGBM v8 (Test)"    = col_teal
+  )) +
+  scale_y_continuous(labels = label_number(suffix = " €", big.mark = ".")) +
+  coord_cartesian(xlim = c(0, 178), ylim = c(0, 6500)) +
+  labs(title = "Extrapolación fuera de soporte (España, alojamiento gratuito)",
+       subtitle = "Puntos grises: datos reales de train.csv · Zona ocre: rango exclusivo de test.csv",
+       x = "Pernoctaciones (NPERNOC)", y = "Gasto (€)", color = NULL) +
+  theme(legend.position = "top")
+
+# Panel B: RMSE por tramo real en train.csv (LM crudo vs LightGBM v8)
+df_comp_lm <- df_lm_tr %>%
+  mutate(pred_lm = pred_lm_tr) %>%
+  left_join(tibble(ID = tr$ID, pred_v8 = res_v8$oof), by = "ID") %>%
+  mutate(tramo = cut(GASTOFI_TOTAL, c(-Inf, 300, 600, 1000, 1800, Inf),
+                     labels = c("<=300 €", "300–600", "600–1k", "1k–1,8k", ">1.800 €"))) %>%
+  group_by(tramo) %>%
+  summarise(
+    `LM (raw)`    = sqrt(mean((GASTOFI_TOTAL - pred_lm)^2)),
+    `LightGBM v8` = sqrt(mean((GASTOFI_TOTAL - pred_v8)^2)),
+    .groups = "drop"
+  ) %>%
+  pivot_longer(c(`LM (raw)`, `LightGBM v8`), names_to = "modelo", values_to = "rmse")
+
+p_lm_err <- ggplot(df_comp_lm, aes(x = tramo, y = rmse, fill = modelo)) +
+  geom_col(position = position_dodge(width = 0.72), width = 0.65) +
+  geom_text(aes(label = paste0(round(rmse), " €")),
+            position = position_dodge(width = 0.72), vjust = -0.35, size = 3.0, fontface = "bold", color = col_navy) +
+  scale_fill_manual(values = c("LM (raw)" = col_red, "LightGBM v8" = col_teal)) +
+  scale_y_continuous(labels = label_number(suffix = " €", big.mark = "."),
+                     expand = expansion(mult = c(0, 0.14))) +
+  # Dentro del chunk plot-raw-disaster, en p_lm_err:
+  labs(title = "Error por tramo en train.csv: LM crudo vs. v8",
+       subtitle = sprintf("LM global: %.0f € (vs. %.0f € de v8) · En >1.800 €: 931 € vs. 567 €",
+                          rmse_lm_tr, rmse_v8),
+       x = NULL, y = "RMSE (€)", fill = NULL) +
+  theme(legend.position = "top")
+
+p_extrap + p_lm_err + plot_layout(widths = c(1.12, 1))
+```
+
+::: box-warn
+**Diagnóstico visual directo desde `raw`:** sin acotar ni usar particiones de árbol, **LM** casi duplica el error global (`270 €`) y alcanza `4.223 €` en 174 noches, mientras que un **GLM exponencial** explota hasta **`68.963 €`**. En la cola `> 1.800 €`, `v8` recorta el error en **`-364 €`**.
+:::
+
+------------------------------------------------------------------------
+
+##  {.bloque .center background-gradient="linear-gradient(135deg, #0F172A 0%, #1E3A5F 100%)"}
+
+::: bloque-kicker
+PARTE 2 · MODELADO Y OPTIMIZACIÓN
+:::
+
+::: bloque-title
+Del baseline `v1` al ensamble final `v8`
+:::
+
+::: bloque-list
+- Punto de partida y ajustes de higiene (`v1`)
+- Ingeniería guiada por residuos y variables propias (`03_`)
+- Qué descartamos pese a bajar el CV
+- Arquitectura reproducible y resultados de `v8` (`04_`)
+:::
+
+------------------------------------------------------------------------
+
+## Exploración de modelos base hasta el punto de partida (`v1`)
+
+Al dar el salto a modelos secuenciales sobre el mismo esquema de validación, comparamos las principales familias candidatas:
+
+| Familia evaluada | Comportamiento observado | Limitación clave en este dataset | Decisión |
+|:-----------------|:-----------------|:-----------------|:------------------:|
+| **Modelos lineales / KNN** | Referencia interpretable en el centro | Extrapolación en 174 noches y maldición de dimensionalidad | [Descartado]{.tag-no} |
+| **Random Forest (`ranger`)** | Estable (`173,2 €` CV), sin explosiones | Comprime la cola \> 2.500 € (peso `0%` en ensamble) | [Descartado]{.tag-no} |
+| **XGBoost (*one-hot* / nativo)** | Competitivo en CV (`153–164 €`) | *One-hot* disperso hace *underfitting* en nichos caros (`GASTO_BIENDUR`, América) | [Descartado]{.tag-no} |
+| **LightGBM Baseline (`v1`)** | **`154,4 €` CV · `186,60 €` Kaggle** | **Categóricas nativas + pérdidas Tweedie/L2: base limpia para iterar** | [Base v1]{.tag-base} |
+
+::: box-key
+**Dos ajustes de higiene validados por A/B antes de iterar:** reclasificar **cruceros** como alojamiento de pago (`-0,51 €`) y excluir variables post-viaje (`GRADO_SATISF`, `FIDELIDAD_DEST`: **`-1,37 €`** reales en 10 folds).
+:::
+
+------------------------------------------------------------------------
+
+## Highlight 1 · Ingeniería guiada por residuos (`03_`)
+
+En vez de añadir variables a ciegas, auditamos dónde fallaba el modelo y creamos variables económicas directas:
+
+:::::: columns
+:::: {.column width="49%"}
+``` {.r code-line-numbers="true"}
+# 1. Economía de escala por viajero
+viaj_eq  <- pmax(0.5, MIEMV_15MAS + 0.5 * MIEMV_15MENOS)
+inv_viaj <- 1 / viaj_eq
+
+# 2. Reparto protegido si hay paquete (por persona)
+np_pago_viaj <- if_else(
+  PAQUETE == "Sí", noches_aloj_pago,
+  noches_aloj_pago / viaj_eq
+)
+
+# 3. Interacciones de coste (mayor ganancia)
+noches_x_alcance   <- noches_aloj_pago * alcance_viaje
+noches_x_estrellas <- noches_aloj_pago * estrellas_num
+```
+
+::: small-note
+Completado con `n_partidas_gasto`, `n_pagos_empresa`, `ant_paq_num`, `es_multietapa` y `ALOJ_CATEGORIA` (`03_feature_engineering.R`).
+:::
+::::
+
+::: {.column width="51%"}
+```{r plot-fe-interaccion, fig.width=6.3, fig.height=4.3, dpi=180}
+tr %>%
+  filter(es_aloj_pago == 1L, noches_aloj_pago <= 25) %>%
+  mutate(
+    alcance_lbl = factor(alcance_viaje,
+      levels = 1:5,
+      labels = c("Misma CCAA", "Otra CCAA", "Islas / Ceuta", "Europa / África", "América / Resto"))
+  ) %>%
+  ggplot(aes(x = noches_aloj_pago, y = GASTOFI_TOTAL, color = alcance_lbl)) +
+  geom_smooth(method = "loess", se = FALSE, linewidth = 1.25) +
+  scale_color_manual(values = c("#94A3B8", "#38BDF8", col_blue, col_amb, col_red)) +
+  scale_y_continuous(labels = label_number(suffix = " €", big.mark = ".")) +
+  labs(title = "Efecto multiplicativo: noches de pago × alcance",
+       subtitle = "Solo viajes con alojamiento de pago (hasta 25 noches)",
+       x = "Noches en alojamiento de pago", y = "Gasto medio (€)", color = "Alcance") +
+  theme(legend.position = "right")
+```
+:::
+::::::
+
+------------------------------------------------------------------------
+
+## Highlight 2 · Qué falló pese a bajar el CV (y qué aprendimos)
+
+Un error frecuente en Kaggle es mirar solo el CV global sin auditar **dónde** baja el error. Descartamos cuatro ideas con evidencia directa:
+
+| Experimento descartado | Efecto en CV | Efecto en Kaggle | Diagnóstico real |
+|:-----------------|:-----------------:|:-----------------:|:-----------------|
+| **Target Encoding + `gasto_por_noche`** | `-2,0 €` | **198,13 €** (+11,5 €) | Disparó el viaje de 174 noches al multiplicar el gasto diario |
+| **`ElasticNet sqrt` + `XGB one-hot`** | `148,65 €` | **192,34 €** (+5,7 €) | Comprimió viajes \> 2.500 € (sesgo de `-78,8 €` en cola alta) |
+| **Potencias aditivas (`y^0.65`, `y^0.75`)** | `-0,6 €` | **180,37 €** (+4,7 €) | Solo ganó en 5/10 folds e introdujo oscilación (`±300 €`) en el Top 21 |
+| **`Ridge Poisson` acotado (`glmnet`)** | `149,55 €` | **181,05 €** (+4,6 €) | La penalización L2 encogió viajes a América en `-40 €` de media |
+
+::: box-warn
+**Regla de oro descubierta:** el gasto extremo es **multiplicativo** (`noches × destino × categoría`). Toda regularización lineal sobre matrices dispersas mejora el centro pero aplasta la cola cara; el núcleo ganador debía ser **LightGBM puro con categóricas nativas y pérdidas con enlace logarítmico**.
+:::
+
+## Ficha técnica del modelo ganador (`v8`)
+
+::::: {style="display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 0.7em; font-size: 0.54em; margin-top: 0.35em;"}
+::: {style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:8px; padding:0.6em;"}
+**Estrategia y predictores**
+
+- **Arquitectura:** ensamble de 6 recetas LightGBM con manejo nativo de categóricas.
+- **Estabilidad:** *3-seed bagging* (`6 × 10 × 3 = 180 modelos`).
+- **Predictores:** tabla `03_` (0 NAs, sin `ID` ni post-viaje `GRADO_SATISF`/`FIDELIDAD_DEST`).
+- **Transformaciones clave:** objetivo $\sqrt{y}$ con corrección heterocedástica OOF (Jensen) y pérdidas multiplicativas (`Tweedie` / `Poisson`).
+- **Código reproducible:** `<a href="https://github.com/FridaLugosi/trabajo-mineria-de-datos/blob/main/scripts/04_modelado_ensamble.R"`{=html}`scripts/04_modelado_ensamble.R`</a>
+:::
+
+::: {style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:8px; padding:0.6em;"}
+**Parámetros principales**
+
+| Parámetro | Valor (`v8`) |
+|:-----------------------------------|:-----------------------------------|
+| `learning_rate` / `feature_fraction` | `0.03` / `0.8` |
+| `nrounds` / `early_stopping_rounds` | `3500` (máx.) / `90` (`metric = "rmse"`) |
+| `num_leaves` | `27–45` (`31`×4 · `45` en `Tw1.20d` · `27` en `L2`) |
+| `min_data_in_leaf` | `12–25` (`20`: `Tw1.08`/`Pois` · `15`: `sqrt`/`L2` · `12`: `Tw1.20d` · `25`: `Tw1.30`) |
+| `lambda_l2` | `0.0–1.5` (`0.5`: `Tw1.08`/`Pois` · `1.5`: `sqrt`/`L2` · `1.0`: `Tw1.20d` · `0.0`: `Tw1.30`) |
+| `bagging_fraction` / `bagging_freq` | `0.8` / `1` (`3 semillas × 10 folds`) |
+| `tweedie_variance_power` | `1.08`, `1.20` (deep), `1.30` |
+| Blending (pesos finales) | `sqrt` 47,7% · `Tw1.08` 37,7% · `L2` 9,3% · `Tw1.30` 3,0% · `Pois` 2,3% *(0,0% `Tw1.20d`)* |
+:::
+:::::
+
+::: {style="margin-top:0.5em; background:#ECFDF5; border-left:4px solid #0D9488; padding:0.45em 0.8em; font-size:0.58em;"}
+**Resultados KPI (RMSE €):** **150,16 €** OOF · **150,74 €** Nested-OOF *(media folds: 149,0 €, SD: 19,5 €)* · **176,45 €** Public LB *(**\~147 €** Private LB)*. Selección complementaria `v6`: **175,66 €** Public (2.º) · **146,15 €** Private (5.º).
+:::
+
+## Highlight 3 · Arquitectura final `v8` (`04_modelado_ensamble.R`)
+
+::::: columns
+::: {.column width="45%"}
+### Pipeline sin fugas y baja varianza
+
+1.  **10-Fold estratificado** por deciles de `GASTOFI_TOTAL`.
+2.  **6 recetas LightGBM** (categóricas nativas):
+    - Multiplicativas: `Tweedie` (`1.08`, `1.20`, `1.30`) + `Poisson`.
+    - Escala: `sqrt(y)` insesgado + `L2`.
+3.  **Multi-seed bagging:** 3 semillas × 10 folds × 6 recetas = **180 modelos**.
+4.  **Blending convexo regularizado** validado por **Nested-OOF** (0 *leakage*).
+:::
+
+::: {.column width="55%"}
+### Reconversión heterocedástica OOF (Jensen)
+
+Al predecir $\hat{z} \approx \sqrt{y}$, elevar al cuadrado subestima la media: $\mathbb{E}[Y] = \mu_Z^2 + \text{Var}(Z \mid x)$. Estimamos la varianza **fuera de muestra**:
+
+``` {.r code-line-numbers="true"}
+reconvertir_sqrt_hetero <- function(oof_z, tst_z) {
+  res2  <- (y_sqrt - oof_z)^2
+  oof_y <- numeric(n_tr)
+  for (f in 1:K_FOLDS) {
+    tr_i <- which(folds != f)
+    va_i <- which(folds == f)
+    fit  <- lm(res2 ~ z, data.frame(res2 = res2[tr_i],
+                                    z    = oof_z[tr_i]))
+    v_va <- pmax(1, predict(fit, data.frame(z = oof_z[va_i])))
+    oof_y[va_i] <- pmax(1, pmax(0, oof_z[va_i])^2 + v_va)
+  }
+  fit_all <- lm(res2 ~ z, data.frame(res2 = res2, z = oof_z))
+  v_te    <- pmax(1, predict(fit_all, data.frame(z = tst_z)))
+  list(oof = oof_y, test = pmax(1, pmax(0, tst_z)^2 + v_te))
+}
+```
+:::
+:::::
+
+------------------------------------------------------------------------
+
+## Resultados `v8` · Submodelos, pesos y varianza entre folds
+
+```{r plot-v8-resultados, fig.width=11.6, fig.height=4.7, dpi=180}
+etiq_mod <- c(
+  sqrt_h  = "LGB sqrt (hetero)",
+  tw108   = "LGB Tweedie 1.08",
+  l2      = "LGB L2",
+  tw130   = "LGB Tweedie 1.30",
+  poisson = "LGB Poisson",
+  tw120d  = "LGB Tweedie 1.20 (deep)"
+)
+
+df_sub <- tibble(
+  cod    = colnames(res_v8$M_oof),
+  modelo = unname(etiq_mod[colnames(res_v8$M_oof)]),
+  rmse   = apply(res_v8$M_oof, 2, function(p) sqrt(mean((y_tr - p)^2))),
+  peso   = as.numeric(res_v8$pesos[colnames(res_v8$M_oof)])
+) %>%
+  add_row(cod = "ens", modelo = "ENSAMBLE FINAL v8", rmse = rmse_v8, peso = 1) %>%
+  mutate(
+    es_ens = cod == "ens",
+    lbl    = if_else(es_ens, sprintf("%.2f €", rmse), sprintf("%.2f € (%.1f%%)", rmse, 100 * peso))
+  )
+
+p_sub <- ggplot(df_sub, aes(x = reorder(modelo, -rmse), y = rmse, fill = es_ens)) +
+  geom_col(width = 0.64) +
+  geom_text(aes(label = lbl), hjust = -0.06, size = 3.4, fontface = "bold", color = col_navy) +
+  coord_flip(ylim = c(145, 160.5)) +
+  scale_fill_manual(values = c("FALSE" = col_blue, "TRUE" = col_teal)) +
+  labs(title = "Aporte de cada receta al ensamble v8",
+       subtitle = "Núcleo: sqrt heterocedástico (47,7%) + Tweedie 1.08 (37,7%)",
+       x = NULL, y = "RMSE 10-Fold OOF (€)") +
+  theme(legend.position = "none")
+
+df_folds <- tibble(
+  fold = factor(seq_along(res_v8$rmses_fold)),
+  rmse = res_v8$rmses_fold
+)
+media_f <- mean(df_folds$rmse)
+sd_f    <- sd(df_folds$rmse)
+
+p_fld <- ggplot(df_folds, aes(x = fold, y = rmse)) +
+  geom_col(fill = "#64748B", width = 0.65) +
+  geom_hline(yintercept = media_f, color = col_teal, linewidth = 1, linetype = "dashed") +
+  geom_text(aes(label = round(rmse, 0)), vjust = 1.5, size = 3.3, fontface = "bold", color = "white") +
+  coord_cartesian(ylim = c(0, 210)) +
+  labs(title = "RMSE por fold (10-Fold estratificado)",
+       subtitle = sprintf("Media: %.1f € · SD: %.1f € (rango 127–192 €)", media_f, sd_f),
+       x = "Fold de validación", y = "RMSE (€)")
+
+p_sub + p_fld + plot_layout(widths = c(1.22, 1))
+```
+
+------------------------------------------------------------------------
+
+## Calibración real de `v8` y trayectoria de hitos en Kaggle
+
+```{r plot-calibracion-trayectoria, fig.width=11.6, fig.height=4.4, dpi=180}
+df_cal <- tibble(y = y_tr, pred = res_v8$oof) %>%
+  mutate(tramo = cut(pred, c(-Inf, 200, 500, 1000, 1800, 2800, Inf),
+                     labels = c("<=200", "200–500", "500–1k", "1k–1,8k", "1,8k–2,8k", ">2,8k"))) %>%
+  group_by(tramo) %>%
+  summarise(n = n(), pred_m = mean(pred), real_m = mean(y), .groups = "drop") %>%
+  mutate(
+    dx = c( 340, -100,  430, -140, -160, -180),
+    dy = c(-170,  340, -160,  310,  310,  290)
+  )
+
+p_cal <- ggplot(df_cal, aes(x = pred_m, y = real_m)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = col_gray, linewidth = 0.8) +
+  geom_line(color = col_teal, linewidth = 1.1) +
+  geom_point(aes(size = n), color = col_navy, alpha = 0.88) +
+  geom_text(aes(x = pred_m + dx, y = real_m + dy, label = tramo),
+            size = 3.1, color = col_navy, fontface = "bold") +
+  scale_x_continuous(labels = label_number(suffix = " €", big.mark = "."), limits = c(-150, 4150)) +
+  scale_y_continuous(labels = label_number(suffix = " €", big.mark = "."), limits = c(-250, 4200)) +
+  scale_size_continuous(range = c(3, 8.5), guide = "none") +
+  labs(title = "Calibración OOF por tramo (v8)",
+       subtitle = "Sesgo < 3 € hasta 1.800 € y bien alineado en > 2.800 €",
+       x = "Predicción media (€)", y = "Gasto real medio (€)")
+
+df_hitos <- tibble(
+  paso = factor(
+    c("v1\nBaseline\nLGB", "Trampas\n(TE / GLM /\nXGB OH)", "v5\nLGB puro +\ninv_viaj",
+      "v6\nFE residuos +\nTw1.08/Pois", "v8 Final\nMulti-seed\nreproducible"),
+    levels = c("v1\nBaseline\nLGB", "Trampas\n(TE / GLM /\nXGB OH)", "v5\nLGB puro +\ninv_viaj",
+               "v6\nFE residuos +\nTw1.08/Pois", "v8 Final\nMulti-seed\nreproducible")
+  ),
+  lb  = c(186.60, 192.34, 182.29, 175.66, 176.45),
+  cat = c("Base", "Descartado", "Mejora", "Ganador", "Ganador")
+)
+
+p_hit <- ggplot(df_hitos, aes(x = paso, y = lb, group = 1)) +
+  geom_line(color = "#CBD5E1", linewidth = 1.2) +
+  geom_point(aes(color = cat), size = 5.5) +
+  geom_text(aes(label = sprintf("%.2f €", lb)), vjust = -1.15, size = 3.5, fontface = "bold", color = col_navy) +
+  scale_color_manual(values = c("Base" = col_blue, "Descartado" = col_red, "Mejora" = col_amb, "Ganador" = col_teal)) +
+  coord_cartesian(ylim = c(170, 200)) +
+  labs(title = "Hitos clave en Kaggle Public LB",
+       subtitle = "Mejora real de -10,9 € al alinear features y función de pérdida",
+       x = NULL, y = "RMSE Public LB (€)") +
+  theme(legend.position = "none")
+
+p_cal + p_hit + plot_layout(widths = c(1, 1.15))
+```
+
+::: small-note
+**Auditoría final de integridad:** se verificó ausencia de fuga en `ID` ($r = -0{,}011$) y se detectó la estructura de viajes repetidos de la ETR (clones exactos domésticos con 0 coincidencias \> 800 € en *test*), descartando señal oculta en la cola alta.
+:::
+
+------------------------------------------------------------------------
+
+## Conclusiones y estrategia para el Private LB
+
+::::::: columns
+::: {.column width="55%"}
+### Tres aprendizajes del proyecto
+
+1.  **Entender la métrica gana a apilar modelos:** la cola alta concentra el 71% del MSE; elegir pérdidas multiplicativas y reconversión heterocedástica OOF fue decisivo.
+2.  **El CV global engaña sin diagnóstico de errores:** *target encoding*, modelos lineales y *one-hot* bajaban CV mientras empeoraban Kaggle entre `+4` y `+12 €`.
+3.  **Respetar el soporte de *test*:** evitar extrapolaciones lineales protegió al modelo en estancias extremas (110–174 noches).
+:::
+
+::::: {.column width="45%"}
+### Selección final en Kaggle
+
+::: box-key
+**Entrega 1 · `submission_lgb_v8_final.csv`** (`176,45 €` LB · `150,74 €` Nested-OOF)\
+Pipeline 100% reproducible (`01_` → `03_` → `04_`), menor varianza por *3-seed bagging*.
+:::
+
+::: box-key
+**Entrega 2 · `submission_lgb_v6.csv`** (`175,66 €` LB)\
+Mejor marca en Public LB sobre el mismo núcleo LightGBM limpio.
+:::
+:::::
+:::::::
+
+::: small-note
+Repositorio reproducible de principio a fin: `00_setup.R` → `01_limpieza.R` → `02_eda_y_outliers.R` → `03_feature_engineering.R` → `04_modelado_ensamble.R`.
+:::
+
+## Referencias y Declaración del Uso de la IA
+
+::::::: {style="display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 0.8em; font-size: 0.56em; margin-top: 0.45em;"}
+:::: {style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:8px; padding:0.7em; line-height:1.45;"}
+::: {style="font-weight:700; color:#0F172A; font-size:1.08em; margin-bottom:0.4em; border-bottom:2px solid #0D9488; padding-bottom:0.25em;"}
+Referencias principales
+:::
+
+- **Datos:** Instituto Nacional de Estadística (INE). *Encuesta de Turismo de Residentes (ETR)*. Microdatos facilitados en la competición Kaggle de la asignatura.
+- **Metodología:** Chapman, P. et al. (2000). *CRISP-DM 1.0: Step-by-step data mining guide*.
+- **LightGBM:** Ke, G. et al. (2017). *LightGBM: A Highly Efficient Gradient Boosting Decision Tree*. NeurIPS.
+- **Modelos comparados y EDA:**
+  - Chen, T. & Guestrin, C. (2016). *XGBoost: A Scalable Tree Boosting System*. KDD.
+  - Liu, F. T., Ting, K. M., & Zhou, Z.-H. (2008). *Isolation Forest*. ICDM *(solo auditoría exploratoria de outliers)*.
+  - Modelos y paquetes en R: `stats` (`lm`, `glm` quasipoisson), `ranger` (Random Forest), `glmnet` (Ridge / ElasticNet).
+- **Flujo reproducible y gráficos:** R, `lightgbm`, `tidyverse` (`dplyr`, `tidyr`, `readr`, `tibble`, `ggplot2`), `scales`, `patchwork` y Quarto (`revealjs`).
+- **Repositorio del grupo:** <a href="https://github.com/FridaLugosi/trabajo-mineria-de-datos" style="color:#0284C7;">github.com/FridaLugosi/trabajo-mineria-de-datos</a>
+::::
+
+:::: {style="background:#ECFEFF; border-left:4px solid #0D9488; border-radius:6px; padding:0.7em; line-height:1.48;"}
+::: {style="font-weight:700; color:#0F172A; font-size:1.08em; margin-bottom:0.4em;"}
+Declaración de uso de IA
+:::
+
+Durante la elaboración del proyecto se utilizaron herramientas de IA generativa *Gemini* como apoyo puntual en:
+
+1.  **Aclaración conceptual** de estadística y *machine learning* (pérdidas Tweedie/Poisson, desigualdad de Jensen, validación *Nested-OOF*).
+2.  **Revisión y depuración** de código en R, gráficos `ggplot2` y maquetación en Quarto.
+3.  **Redacción y estructura** de estas diapositivas.
+
+**Responsabilidad:** todas las decisiones metodológicas, la ejecución del pipeline, las validaciones en CV, la selección de entregas en Kaggle y la interpretación de resultados fueron comprobadas y asumidas por los autores del equipo.
+::::
+:::::::

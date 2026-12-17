@@ -1922,3 +1922,214 @@ tr_k <- tr %>% unite("k", all_of(clave_hogar), sep = "|") %>% pull(k)
 te_k <- te %>% unite("k", all_of(clave_hogar), sep = "|") %>% pull(k)
 cat(sprintf("Filas de test con perfil sociodemográfico exacto en train: %d / %d (%.1f%%)\n",
             sum(te_k %in% tr_k), nrow(te), 100 * mean(te_k %in% tr_k)))
+
+
+# ÚLTIMA COMPROBACIÓN
+
+
+# COMPROBACIÓN
+
+library(dplyr)
+library(tidyr)
+
+tr     <- readRDS("data/processed/train_features.rds")
+te     <- readRDS("data/processed/test_features.rds")
+res_v8 <- readRDS("data/processed/resultados_ensamble_v8.rds")
+
+# 1. ¿Son categorías gruesas o perfiles realmente finos?
+clave_hogar <- intersect(
+  c("CCAA_RESIDENCIA", "MH", "EDAD", "SEXO", "NIVELEST", "SITPROF",
+    "TIPHOGAR", "INGR_HOG", "VIVSEC", "PAISNAC", "ESTCIV", "TAMAMU"),
+  names(tr)
+)
+cat("Columnas sociodemográficas disponibles y su nº de niveles únicos en train:\n")
+print(sapply(tr[clave_hogar], function(x) length(unique(x))))
+
+tr_k <- tr %>% unite("k", all_of(clave_hogar), sep = "|", remove = FALSE) %>% pull(k)
+te_k <- te %>% unite("k", all_of(clave_hogar), sep = "|", remove = FALSE) %>% pull(k)
+
+cat(sprintf("\nPerfiles únicos en train: %d / %d | Coincidencias exactas test -> train: %d / %d (%.1f%%)\n",
+            length(unique(tr_k)), nrow(tr), sum(te_k %in% tr_k), nrow(te), 100 * mean(te_k %in% tr_k)))
+
+# 2. Prueba de fuego: ¿correlacionan los residuos de v8 entre viajes del MISMO perfil (LOO)?
+df_check <- tibble(
+  k      = tr_k,
+  k_dest = paste(tr_k, tr$PAISDEST, tr$PROVDEST, tr$ALOJAPRIN, sep = "|"),
+  y      = tr$GASTOFI_TOTAL,
+  pred   = res_v8$oof,
+  res    = y - pred
+)
+
+eval_loo <- function(df, col_grp, etiqueta) {
+  d <- df %>%
+    group_by(.data[[col_grp]]) %>%
+    mutate(
+      n_grp   = n(),
+      loo_res = if_else(n_grp > 1, (sum(res) - res) / (n_grp - 1), NA_real_)
+    ) %>%
+    ungroup() %>%
+    filter(n_grp > 1)
+  
+  r_cor <- cor(d$res, d$loo_res)
+  # Regresión simple res ~ loo_res para ver cuánto bajaría el RMSE global si tuviera señal
+  b <- coef(lm(res ~ 0 + loo_res, data = d))[1]
+  pred_adj <- df$pred
+  idx <- which(df[[col_grp]] %in% d[[col_grp]])
+  # Recálculo exacto LOO sobre todo train
+  loo_all <- df %>%
+    group_by(.data[[col_grp]]) %>%
+    mutate(loo_res = if_else(n() > 1, (sum(res) - res) / (n() - 1), 0)) %>%
+    pull(loo_res)
+  
+  rmse_base <- sqrt(mean((df$y - df$pred)^2))
+  rmse_adj  <- sqrt(mean((df$y - (df$pred + b * loo_all))^2))
+  
+  cat(sprintf("%-28s | filas n>=2: %4d | cor(res, loo_res): %+.4f | beta: %.3f | RMSE: %.3f -> %.3f €\n",
+              etiqueta, nrow(d), r_cor, b, rmse_base, rmse_adj))
+}
+
+cat("\n=== TEST DE SEÑAL RESIDUAL INTRA-PERFIL (Leave-One-Out) ===\n")
+eval_loo(df_check, "k",      "Mismo perfil sociodem.")
+eval_loo(df_check, "k_dest", "Mismo perfil + destino/aloj.")
+
+# 3. ¿Cuántas filas de test comparten perfil + destino/alojamiento exacto con train?
+te_kd <- paste(te_k, te$PAISDEST, te$PROVDEST, te$ALOJAPRIN, sep = "|")
+cat(sprintf("\nTest con mismo perfil + mismo destino/aloj. en train: %d / %d (%.1f%%)\n",
+            sum(te_kd %in% df_check$k_dest), nrow(te), 100 * mean(te_kd %in% df_check$k_dest)))
+
+
+# PARTE 2
+
+library(dplyr)
+library(tidyr)
+
+tr     <- readRDS("data/processed/train_features.rds")
+te     <- readRDS("data/processed/test_features.rds")
+res_v8 <- readRDS("data/processed/resultados_ensamble_v8.rds")
+
+clave_hogar <- intersect(
+  c("CCAA_RESIDENCIA", "MH", "EDAD", "SEXO", "NIVELEST", "SITPROF",
+    "TIPHOGAR", "INGR_HOG", "VIVSEC", "PAISNAC", "TAMAMU"),
+  names(tr)
+)
+
+tr_k <- tr %>% unite("k", all_of(clave_hogar), sep = "|", remove = FALSE) %>% pull(k)
+te_k <- te %>% unite("k", all_of(clave_hogar), sep = "|", remove = FALSE) %>% pull(k)
+
+df_check <- tibble(
+  ID     = tr$ID,
+  NPERNOC = tr$NPERNOC,
+  PAISDEST = tr$PAISDEST,
+  k      = tr_k,
+  k_dest = paste(tr_k, tr$PAISDEST, tr$PROVDEST, tr$ALOJAPRIN, sep = "|"),
+  k_trip = paste(tr_k, tr$PAISDEST, tr$PROVDEST, tr$ALOJAPRIN, tr$NPERNOC, tr$TRANSPRIN, sep = "|"),
+  y      = tr$GASTOFI_TOTAL,
+  pred   = res_v8$oof,
+  res    = y - pred
+)
+
+te_kd <- paste(te_k, te$PAISDEST, te$PROVDEST, te$ALOJAPRIN, sep = "|")
+te_kt <- paste(te_k, te$PAISDEST, te$PROVDEST, te$ALOJAPRIN, te$NPERNOC, te$TRANSPRIN, sep = "|")
+
+eval_loo <- function(df, col_grp, te_vec, etiqueta) {
+  d_all <- df %>%
+    group_by(.data[[col_grp]]) %>%
+    mutate(
+      n_grp   = n(),
+      loo_res = if (n() > 1) (sum(res) - res) / (n() - 1) else 0,
+      loo_y   = if (n() > 1) (sum(y)   - y)   / (n() - 1) else NA_real_
+    ) %>%
+    ungroup()
+  
+  d_rep <- d_all %>% filter(n_grp > 1)
+  r_cor <- cor(d_rep$res, d_rep$loo_res)
+  b     <- coef(lm(res ~ 0 + loo_res, data = d_rep))[1]
+  
+  rmse_base <- sqrt(mean((d_all$y - d_all$pred)^2))
+  rmse_adj  <- sqrt(mean((d_all$y - (d_all$pred + b * d_all$loo_res))^2))
+  rmse_sub_b <- sqrt(mean((d_rep$y - d_rep$pred)^2))
+  rmse_sub_a <- sqrt(mean((d_rep$y - (d_rep$pred + b * d_rep$loo_res))^2))
+  pct_te     <- 100 * mean(te_vec %in% df[[col_grp]])
+  
+  cat(sprintf(
+    "%-26s | tr n>=2: %4d | te match: %4d (%.1f%%) | cor: %+.4f | beta: %.3f | Sub RMSE: %.1f->%.1f | Global: %.3f->%.3f €\n",
+    etiqueta, nrow(d_rep), sum(te_vec %in% df[[col_grp]]), pct_te,
+    r_cor, b, rmse_sub_b, rmse_sub_a, rmse_base, rmse_adj
+  ))
+}
+
+cat("=== TEST DE SEÑAL RESIDUAL INTRA-PERSONA (Leave-One-Out sobre residuos v8) ===\n")
+eval_loo(df_check, "k",      te_k,  "1) Mismo perfil (11 cols)")
+eval_loo(df_check, "k_dest", te_kd, "2) + destino/prov/aloj")
+eval_loo(df_check, "k_trip", te_kt, "3) + noches y transporte")
+
+# Ejemplos reales de parejas con mismo perfil + destino/alojamiento y gasto > 800 €
+cat("\n=== EJEMPLOS DE VIAJES DEL MISMO PERFIL + DESTINO EN TRAIN (y > 800 €) ===\n")
+df_check %>%
+  group_by(k_dest) %>%
+  filter(n() >= 2, max(y) > 800) %>%
+  arrange(k_dest, NPERNOC) %>%
+  mutate(grp_id = cur_group_id()) %>%
+  ungroup() %>%
+  select(grp_id, ID, NPERNOC, PAISDEST, y, pred, res) %>%
+  mutate(pred = round(pred, 1), res = round(res, 1)) %>%
+  head(16) %>%
+  print(n = 16)
+
+
+
+
+
+
+
+# 1. En train: ¿qué % de parejas k_trip tienen EXACTAMENTE el mismo gasto (diferencia < 1 €)?
+clones_tr <- df_check %>%
+  group_by(k_trip) %>%
+  filter(n() >= 2) %>%
+  summarise(
+    n = n(),
+    rango_y = max(y) - min(y),
+    media_y = mean(y),
+    .groups = "drop"
+  )
+cat(sprintf("Grupos k_trip en train: %d | Con rango de gasto < 1 € (clones exactos): %d (%.1f%%) | Max gasto en clones: %.0f €\n\n",
+            nrow(clones_tr), sum(clones_tr$rango_y < 1),
+            100 * mean(clones_tr$rango_y < 1), max(clones_tr$media_y)))
+
+# 2. En test: ¿cuántos de los 230 k_trip y 304 k_dest son viajes caros (pred v8 > 800 €)?
+te_info <- tibble(
+  ID     = te$ID,
+  NPERNOC = te$NPERNOC,
+  PAISDEST = te$PAISDEST,
+  ALOJAPRIN = te$ALOJAPRIN,
+  k_dest = te_kd,
+  k_trip = te_kt,
+  pred_v8 = round(res_v8$pred, 1)
+) %>%
+  left_join(
+    df_check %>% group_by(k_trip) %>% summarise(n_tr_trip = n(), y_tr_trip = round(mean(y), 1), .groups = "drop"),
+    by = "k_trip"
+  ) %>%
+  left_join(
+    df_check %>% group_by(k_dest) %>% summarise(n_tr_dest = n(), ratio_tr_dest = round(mean(y / pred), 3), .groups = "drop"),
+    by = "k_dest"
+  )
+
+cat(sprintf("En TEST con pred_v8 > 800 € | Coincidencia k_trip: %d | Coincidencia k_dest: %d\n",
+            sum(!is.na(te_info$y_tr_trip) & te_info$pred_v8 > 800),
+            sum(!is.na(te_info$ratio_tr_dest) & te_info$pred_v8 > 800)))
+
+cat("\n=== VIAJES CAROS DE TEST (pred_v8 > 800 €) CON CLON EXACTO (k_trip) EN TRAIN ===\n")
+te_info %>%
+  filter(!is.na(y_tr_trip), pred_v8 > 800) %>%
+  arrange(desc(pred_v8)) %>%
+  select(ID, NPERNOC, PAISDEST, pred_v8, n_tr_trip, y_tr_trip) %>%
+  print(n = 20, width = 140)
+
+cat("\n=== VIAJES CAROS DE TEST (pred_v8 > 1200 €) CON MISMO PERFIL+DESTINO (k_dest) EN TRAIN ===\n")
+te_info %>%
+  filter(is.na(y_tr_trip), !is.na(ratio_tr_dest), pred_v8 > 1200) %>%
+  arrange(desc(pred_v8)) %>%
+  select(ID, NPERNOC, PAISDEST, pred_v8, n_tr_dest, ratio_tr_dest) %>%
+  print(n = 20, width = 140)
+
