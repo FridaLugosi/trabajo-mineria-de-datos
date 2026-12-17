@@ -275,6 +275,32 @@ Grupo 7: Jeremy y Pau
 <p><strong>Hilo conductor:</strong> en un problema dominado por la cola alta, las mayores ganancias vinieron de <strong>respetar la lógica estructural del cuestionario (<code>01_</code>)</strong>, <strong>no recortar outliers reales (<code>02_</code>)</strong>, crear <strong>variables guiadas por residuos (<code>03_</code>)</strong> y estabilizar un <strong>ensamble multiplicativo sin fugas (<code>04_</code>)</strong>.</p>
 </div>
 </section>
+<section id="metodología-crisp-dm-y-reparto-final" class="slide level2">
+<h2>Metodología CRISP-DM y reparto final</h2>
+<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.55em; font-size: 0.62em; margin-top: 0.6em;">
+<div style="background: #F1F5F9; border-top: 4px solid #0F172A; border-radius: 8px; padding: 0.6em;">
+<p><strong>1. Negocio</strong><br> Objetivo (<code>GASTOFI_TOTAL</code>) y KPI (<code>RMSE</code>).<br> <span style="color:#0D9488; font-weight:700;">Resp.: Ambos</span></p>
+</div>
+<div style="background: #F1F5F9; border-top: 4px solid #0D9488; border-radius: 8px; padding: 0.6em;">
+<p><strong>2. Comprensión de datos</strong><br> <code>02_eda_y_outliers.R</code>: cola, outliers y soporte.<br> <span style="color:#0D9488; font-weight:700;">Resp.: Pau (apoyo Jeremy)</span></p>
+</div>
+<div style="background: #F1F5F9; border-top: 4px solid #0D9488; border-radius: 8px; padding: 0.6em;">
+<p><strong>3. Preparación de datos</strong><br> <code>01_limpieza.R</code> + <code>03_feature_engineering.R</code>.<br> <span style="color:#0284C7; font-weight:700;">Resp.: Pau (NAs/outliers) · Jeremy (FE)</span></p>
+</div>
+<div style="background: #F1F5F9; border-top: 4px solid #0284C7; border-radius: 8px; padding: 0.6em;">
+<p><strong>4. Modelado</strong><br> <code>04_modelado_ensamble.R</code>: <code>v1</code> → <code>v8</code> y pruebas base.<br> <span style="color:#0284C7; font-weight:700;">Resp.: Jeremy (apoyo Pau)</span></p>
+</div>
+<div style="background: #F1F5F9; border-top: 4px solid #0284C7; border-radius: 8px; padding: 0.6em;">
+<p><strong>5. Evaluación</strong><br> 10-Fold CV, Nested-OOF, A/B y descartes.<br> <span style="color:#0D9488; font-weight:700;">Resp.: Ambos</span></p>
+</div>
+<div style="background: #F1F5F9; border-top: 4px solid #0F172A; border-radius: 8px; padding: 0.6em;">
+<p><strong>6. Despliegue</strong><br> Pipeline reproducible, Kaggle y repo GitHub.<br> <span style="color:#0D9488; font-weight:700;">Resp.: Ambos</span></p>
+</div>
+</div>
+<div style="margin-top: 0.7em; background: #ECFEFF; border-left: 4px solid #0D9488; padding: 0.45em 0.8em; font-size: 0.62em; color: #0F172A;">
+<p><strong>Bucle iterativo real:</strong> los residuos detectados en Evaluación (Fase 5) nos hicieron volver a Preparación (Fase 3) para crear interacciones (<code>noches_pago_x_alcance</code>), reclasificar cruceros y descartar variables post-viaje.<br> <span style="color:#475569;"><em>Nota de organización:</em> tras ajustes en la composición inicial del grupo (de 5 a 2 integrantes), asumimos los roles de forma híbrida cubriendo todo el flujo end-to-end.</span></p>
+</div>
+</section>
 <section id="section-1" class="slide level2 bloque center" data-background-gradient="linear-gradient(135deg, #0F172A 0%, #1E3A5F 100%)">
 <h2></h2>
 <div class="bloque-kicker">
@@ -494,6 +520,74 @@ Grupo 7: Jeremy y Pau
 </ul>
 </div>
 </section>
+<section id="preparación-para-el-modelado" class="slide level2">
+<h2>Preparación para el modelado</h2>
+<div style="display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 0.9em; align-items: start; margin-top: 0.4em;">
+<div>
+<div style="font-size:0.65em; font-weight:700; color:#0F172A; margin-bottom:0.4em;">
+<p>Esquema de validación (sin fuga de datos)</p>
+</div>
+<div style="background:#0F172A; color:#F8FAFC; padding:0.45em 0.7em; border-radius:6px; font-size:0.58em; margin-bottom:0.35em; text-align:center;">
+<p><strong><code>train.csv</code> (6.034 viajes)</strong> · Estratificado en 10 deciles de gasto</p>
+</div>
+<div style="display:grid; grid-template-columns: repeat(10, 1fr); gap:2px; margin-bottom:0.25em;">
+<div style="background:#0D9488; color:white; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;">
+<p>F1</p>
+</div>
+<div style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;">
+<p>F2</p>
+</div>
+<div style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;">
+<p>F3</p>
+</div>
+<div style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;">
+<p>F4</p>
+</div>
+<div style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;">
+<p>F5</p>
+</div>
+<div style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;">
+<p>F6</p>
+</div>
+<div style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;">
+<p>F7</p>
+</div>
+<div style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;">
+<p>F8</p>
+</div>
+<div style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;">
+<p>F9</p>
+</div>
+<div style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;">
+<p>F10</p>
+</div>
+</div>
+<div style="font-size:0.53em; color:#475569; margin-bottom:0.55em; text-align:center;">
+<p>🟦 9 folds entrenamiento · 🟩 1 fold validación (rota 10 veces → predicciones OOF)</p>
+</div>
+<div style="background:#E0F2FE; border-left:4px solid #0284C7; padding:0.4em 0.65em; border-radius:4px; font-size:0.56em; margin-bottom:0.45em;">
+<p><strong>Nivel 2 · Nested-OOF:</strong> los pesos del ensamble se ajustan sobre 9 folds y se auditan en el 10.º oculto (0 leakage).</p>
+</div>
+<div style="background:#F1F5F9; border:1px dashed #64748B; padding:0.4em 0.65em; border-radius:4px; font-size:0.56em; text-align:center;">
+<p><strong><code>test.csv</code> (1.509 viajes)</strong> · Solo inferencia final en Kaggle <em>(Public + Private LB)</em></p>
+</div>
+</div>
+<div style="font-size:0.6em;">
+<div style="font-weight:700; color:#0F172A; margin-bottom:0.3em;">
+<p>Predictoras candidatas</p>
+</div>
+<ul>
+<li><strong>Base limpia (<code>01_</code>):</strong> variables originales sin <code>ANYO</code>/<code>MES</code> <em>(0 NAs)</em>.</li>
+<li><strong>Ingeniería (<code>03_</code>):</strong> +33 variables propias guiadas por residuos.</li>
+<li><strong>Exclusiones A/B:</strong> <code>GRADO_SATISF</code> y <code>FIDELIDAD_DEST</code> <em>(−1,37 € en CV)</em>; <code>ID</code> excluido <em>(r = −0,011)</em>.</li>
+<li><strong>Tipado:</strong> categóricas nativas en árboles (sin <em>one-hot</em>).</li>
+</ul>
+<div style="background:#FEF3C7; border-left:4px solid #D97706; padding:0.45em 0.65em; border-radius:4px; margin-top:0.6em;">
+<p><strong>Balanceo de clases:</strong><br> <strong>No aplica</strong> (regresión continua, sin clases discretas). Para controlar la fuerte asimetría de <code>GASTOFI_TOTAL</code>, estratificamos los folds por deciles y usamos pérdidas adecuadas (<code>sqrt</code> + Jensen, <code>Tweedie</code>, <code>Poisson</code>).</p>
+</div>
+</div>
+</div>
+</section>
 <section id="exploración-de-modelos-base-hasta-el-punto-de-partida-v1" class="slide level2">
 <h2>Exploración de modelos base hasta el punto de partida (<code>v1</code>)</h2>
 <p>Al dar el salto a modelos secuenciales sobre el mismo esquema de validación, comparamos las principales familias candidatas:</p>
@@ -502,7 +596,7 @@ Grupo 7: Jeremy y Pau
 <col style="width: 24%">
 <col style="width: 24%">
 <col style="width: 24%">
-<col style="width: 27%">
+<col style="width: 26%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -581,10 +675,10 @@ Grupo 7: Jeremy y Pau
 <p>Un error frecuente en Kaggle es mirar solo el CV global sin auditar <strong>dónde</strong> baja el error. Descartamos cuatro ideas con evidencia directa:</p>
 <table class="caption-top">
 <colgroup>
-<col style="width: 24%">
 <col style="width: 25%">
 <col style="width: 25%">
-<col style="width: 24%">
+<col style="width: 25%">
+<col style="width: 25%">
 </colgroup>
 <thead>
 <tr class="header">

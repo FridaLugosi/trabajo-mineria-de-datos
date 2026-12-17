@@ -141,6 +141,38 @@ Reducción en Kaggle frente al baseline v1
 **Hilo conductor:** en un problema dominado por la cola alta, las mayores ganancias vinieron de **respetar la lógica estructural del cuestionario (`01_`)**, **no recortar outliers reales (`02_`)**, crear **variables guiadas por residuos (`03_`)** y estabilizar un **ensamble multiplicativo sin fugas (`04_`)**.
 :::
 
+## Metodología CRISP-DM y reparto final
+
+::::::::: {style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.55em; font-size: 0.62em; margin-top: 0.6em;"}
+::: {style="background: #F1F5F9; border-top: 4px solid #0F172A; border-radius: 8px; padding: 0.6em;"}
+**1. Negocio**<br> Objetivo (`GASTOFI_TOTAL`) y KPI (`RMSE`).<br> [Resp.: Ambos]{style="color:#0D9488; font-weight:700;"}
+:::
+
+::: {style="background: #F1F5F9; border-top: 4px solid #0D9488; border-radius: 8px; padding: 0.6em;"}
+**2. Comprensión de datos**<br> `02_eda_y_outliers.R`: cola, outliers y soporte.<br> [Resp.: Pau (apoyo Jeremy)]{style="color:#0D9488; font-weight:700;"}
+:::
+
+::: {style="background: #F1F5F9; border-top: 4px solid #0D9488; border-radius: 8px; padding: 0.6em;"}
+**3. Preparación de datos**<br> `01_limpieza.R` + `03_feature_engineering.R`.<br> [Resp.: Pau (NAs/outliers) · Jeremy (FE)]{style="color:#0284C7; font-weight:700;"}
+:::
+
+::: {style="background: #F1F5F9; border-top: 4px solid #0284C7; border-radius: 8px; padding: 0.6em;"}
+**4. Modelado**<br> `04_modelado_ensamble.R`: `v1` → `v8` y pruebas base.<br> [Resp.: Jeremy (apoyo Pau)]{style="color:#0284C7; font-weight:700;"}
+:::
+
+::: {style="background: #F1F5F9; border-top: 4px solid #0284C7; border-radius: 8px; padding: 0.6em;"}
+**5. Evaluación**<br> 10-Fold CV, Nested-OOF, A/B y descartes.<br> [Resp.: Ambos]{style="color:#0D9488; font-weight:700;"}
+:::
+
+::: {style="background: #F1F5F9; border-top: 4px solid #0F172A; border-radius: 8px; padding: 0.6em;"}
+**6. Despliegue**<br> Pipeline reproducible, Kaggle y repo GitHub.<br> [Resp.: Ambos]{style="color:#0D9488; font-weight:700;"}
+:::
+:::::::::
+
+::: {style="margin-top: 0.7em; background: #ECFEFF; border-left: 4px solid #0D9488; padding: 0.45em 0.8em; font-size: 0.62em; color: #0F172A;"}
+**Bucle iterativo real:** los residuos detectados en Evaluación (Fase 5) nos hicieron volver a Preparación (Fase 3) para crear interacciones (`noches_pago_x_alcance`), reclasificar cruceros y descartar variables post-viaje.<br> [*Nota de organización:* tras ajustes en la composición inicial del grupo (de 5 a 2 integrantes), asumimos los roles de forma híbrida cubriendo todo el flujo end-to-end.]{style="color:#475569;"}
+:::
+
 ------------------------------------------------------------------------
 
 ##  {.bloque .center background-gradient="linear-gradient(135deg, #0F172A 0%, #1E3A5F 100%)"}
@@ -515,6 +547,89 @@ Del baseline `v1` al ensamble final `v8`
 - Arquitectura reproducible y resultados de `v8` (`04_`)
 :::
 
+## Preparación para el modelado
+
+::::::::::::::::::::::: {style="display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 0.9em; align-items: start; margin-top: 0.4em;"}
+::::::::::::::::::: {}
+::: {style="font-size:0.65em; font-weight:700; color:#0F172A; margin-bottom:0.4em;"}
+Esquema de validación (sin fuga de datos)
+:::
+
+::: {style="background:#0F172A; color:#F8FAFC; padding:0.45em 0.7em; border-radius:6px; font-size:0.58em; margin-bottom:0.35em; text-align:center;"}
+**`train.csv` (6.034 viajes)** · Estratificado en 10 deciles de gasto
+:::
+
+::::::::::::: {style="display:grid; grid-template-columns: repeat(10, 1fr); gap:2px; margin-bottom:0.25em;"}
+::: {style="background:#0D9488; color:white; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;"}
+F1
+:::
+
+::: {style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;"}
+F2
+:::
+
+::: {style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;"}
+F3
+:::
+
+::: {style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;"}
+F4
+:::
+
+::: {style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;"}
+F5
+:::
+
+::: {style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;"}
+F6
+:::
+
+::: {style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;"}
+F7
+:::
+
+::: {style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;"}
+F8
+:::
+
+::: {style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;"}
+F9
+:::
+
+::: {style="background:#38BDF8; color:#0F172A; font-size:0.48em; text-align:center; padding:0.35em 0; border-radius:3px;"}
+F10
+:::
+:::::::::::::
+
+::: {style="font-size:0.53em; color:#475569; margin-bottom:0.55em; text-align:center;"}
+🟦 9 folds entrenamiento · 🟩 1 fold validación (rota 10 veces → predicciones OOF)
+:::
+
+::: {style="background:#E0F2FE; border-left:4px solid #0284C7; padding:0.4em 0.65em; border-radius:4px; font-size:0.56em; margin-bottom:0.45em;"}
+**Nivel 2 · Nested-OOF:** los pesos del ensamble se ajustan sobre 9 folds y se auditan en el 10.º oculto (0 leakage).
+:::
+
+::: {style="background:#F1F5F9; border:1px dashed #64748B; padding:0.4em 0.65em; border-radius:4px; font-size:0.56em; text-align:center;"}
+**`test.csv` (1.509 viajes)** · Solo inferencia final en Kaggle *(Public + Private LB)*
+:::
+:::::::::::::::::::
+
+::::: {style="font-size:0.6em;"}
+::: {style="font-weight:700; color:#0F172A; margin-bottom:0.3em;"}
+Predictoras candidatas
+:::
+
+- **Base limpia (`01_`):** variables originales sin `ANYO`/`MES` *(0 NAs)*.
+- **Ingeniería (`03_`):** +33 variables propias guiadas por residuos.
+- **Exclusiones A/B:** `GRADO_SATISF` y `FIDELIDAD_DEST` *(−1,37 € en CV)*; `ID` excluido *(r = −0,011)*.
+- **Tipado:** categóricas nativas en árboles (sin *one-hot*).
+
+::: {style="background:#FEF3C7; border-left:4px solid #D97706; padding:0.45em 0.65em; border-radius:4px; margin-top:0.6em;"}
+<strong>Balanceo de clases:</strong><br> <strong>No aplica</strong> (regresión continua, sin clases discretas). Para controlar la fuerte asimetría de `GASTOFI_TOTAL`, estratificamos los folds por deciles y usamos pérdidas adecuadas (`sqrt` + Jensen, `Tweedie`, `Poisson`).
+:::
+:::::
+:::::::::::::::::::::::
+
 ------------------------------------------------------------------------
 
 ## Exploración de modelos base hasta el punto de partida (`v1`)
@@ -522,7 +637,7 @@ Del baseline `v1` al ensamble final `v8`
 Al dar el salto a modelos secuenciales sobre el mismo esquema de validación, comparamos las principales familias candidatas:
 
 | Familia evaluada | Comportamiento observado | Limitación clave en este dataset | Decisión |
-|:-----------------|:-----------------|:-----------------|:------------------:|
+|:-----------------|:-----------------|:-----------------|:-----------------:|
 | **Modelos lineales / KNN** | Referencia interpretable en el centro | Extrapolación en 174 noches y maldición de dimensionalidad | [Descartado]{.tag-no} |
 | **Random Forest (`ranger`)** | Estable (`173,2 €` CV), sin explosiones | Comprime la cola \> 2.500 € (peso `0%` en ensamble) | [Descartado]{.tag-no} |
 | **XGBoost (*one-hot* / nativo)** | Competitivo en CV (`153–164 €`) | *One-hot* disperso hace *underfitting* en nichos caros (`GASTO_BIENDUR`, América) | [Descartado]{.tag-no} |
@@ -589,7 +704,7 @@ tr %>%
 Un error frecuente en Kaggle es mirar solo el CV global sin auditar **dónde** baja el error. Descartamos cuatro ideas con evidencia directa:
 
 | Experimento descartado | Efecto en CV | Efecto en Kaggle | Diagnóstico real |
-|:-----------------|:-----------------:|:-----------------:|:-----------------|
+|:-----------------|:----------------:|:----------------:|:-----------------|
 | **Target Encoding + `gasto_por_noche`** | `-2,0 €` | **198,13 €** (+11,5 €) | Disparó el viaje de 174 noches al multiplicar el gasto diario |
 | **`ElasticNet sqrt` + `XGB one-hot`** | `148,65 €` | **192,34 €** (+5,7 €) | Comprimió viajes \> 2.500 € (sesgo de `-78,8 €` en cola alta) |
 | **Potencias aditivas (`y^0.65`, `y^0.75`)** | `-0,6 €` | **180,37 €** (+4,7 €) | Solo ganó en 5/10 folds e introdujo oscilación (`±300 €`) en el Top 21 |
