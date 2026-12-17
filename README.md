@@ -1,76 +1,109 @@
-# Proyecto de Machine Learning: Modelos Predictivos en R
+# Predicción del Gasto Turístico Total (`GASTOFI_TOTAL`)
 
-Este repositorio contiene un proyecto práctico de Machine Learning enfocado en la limpieza de datos, análisis exploratorio (EDA) y la construcción de modelos predictivos utilizando R.
+Repositorio del proyecto de Minería de Datos (**Grupo 7**) centrado en la predicción del gasto turístico total por persona sobre microdatos de la **Encuesta de Turismo de Residentes (ETR, INE)** bajo métrica **RMSE**.
 
-🔗 **Fuente de Datos e Información del Proyecto:** 
-[**INSERTAR ENLACE AQUÍ**] -> *De aquí se saca la información que necesitáis para trabajar en vuestras respectivas partes.*
+Incluye un pipeline reproducible en **R** desde la limpieza estructural sin fuga de datos hasta un ensamble **LightGBM (`v8`)** de 180 modelos con validación cruzada estratificada y optimización de pesos fuera de muestra (**Nested-OOF**).
 
----
-
-## 👥 Roles y Responsabilidades del Equipo
-
-Para dividir el trabajo de manera eficiente, cada miembro tiene asignadas tareas específicas dentro del flujo de preparación y análisis de datos:
-
-*   **🧹 Limpieza de Datos (Data Wrangling)**
-    *   **Asignado a:** Jeremy
-    *   **Misión:** Cargar los datos crudos (raw), estandarizar nombres de columnas, corregir tipos de variables (ej. convertir texto a factor o fecha) y preparar la estructura base unificada.
-*   **🕵️‍♀ Gestión de Missings (Valores Nulos)**
-    *   **Asignado a:** Iris, Jeremy & Frida
-    *   **Misión:** Identificar cuántos datos faltan y decidir qué hacer con ellos. Aplicar técnicas de imputación (media, mediana, k-NN) o descartar registros/variables para asegurar que los modelos predictivos no den error.
-*   **🚨 Tratamiento de Outliers (Valores Atípicos)**
-    *   **Asignado a:** Piet & Pau
-    *   **Misión:** Detectar valores extremos que se salgan de lo normal en las variables numéricas. Deberán analizar si son errores de medición o casos reales y decidir la mejor estrategia (transformar, limitar o eliminar) para no sesgar los algoritmos.
-*   **📊 AED (Análisis Exploratorio de Datos)**
-    *   **Asignado a:** Frida
-    *   **Misión:** Explorar el conjunto de datos limpio para entender las distribuciones, descubrir patrones, visualizar relaciones y correlaciones entre variables, y generar gráficos que nos den los primeros insights del proyecto.
+> 🔗 **Fuente de Datos / Competición:** [INSERTAR ENLACE DE KAGGLE O ETR (INE) AQUÍ]
 
 ---
 
-## 📂 Estructura del Proyecto
+## 📊 Resumen de resultados
 
-- `data/`: Todo lo relacionado con bases de datos va aquí dentro para no ensuciar el proyecto.
-  - `raw/`: Datos originales e intocables (`train.csv` y `test.csv` - **Pendientes de subir**).
-  - `processed/`: Datos ya limpios y unificados listos para el EDA y los modelos.
-  *(Nota: Los archivos dentro de estas carpetas están excluidos en el .gitignore para evitar subidas masivas a GitHub)*.
-- `scripts/`: Scripts de R numerados por orden lógico de ejecución.
-  - `00_setup.R`: Instalación y carga automática de librerías para todo el equipo.
-  - `01_base_de_datos.R`: Data wrangling, imputación de nulos, outliers y limpieza general.
-  - `02_eda.R`: Análisis Exploratorio de Datos. (todavía por crear)
-  - `03_modelos.R`: Entrenamiento, ajuste de hiperparámetros y evaluación de algoritmos. (todavía por crear)
-- `output/`: Gráficos exportados (`plots/`) y modelos serializados (`models/`).
+Dataset: **6.034 viajes** en `train.csv` y **1.509 viajes** en `test.csv` · Métrica: **RMSE (€)**.
 
----
+| Versión | Descripción | CV 10-Fold OOF | Nested-OOF | Public LB | Private LB |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **`v1` Baseline** | LightGBM base (categóricas nativas) | 154,40 € | — | 186,60 € | — |
+| **`v5`** | LightGBM puro + `inv_viaj` | — | — | 182,29 € | — |
+| **`v6` (Selección Kaggle)** | FE guiado por residuos (`03_`) + `Tweedie 1.08` / `Poisson` | — | — | **175,66 €** (2.º) | **146,15 €** (5.º) |
+| **`v8` Final (Reproducible)** | Ensamble 6 recetas LightGBM · *3-seed bagging* (180 modelos) | **150,16 €** | **150,74 €** | 176,45 € | *[completar]* |
+| *`stack_v3` (no seleccionado)* | *Referencia con alta compresión de cola (+61,9 € de brecha)* | — | — | *190,73 €* | *128,82 €* |
 
-## ⚠️ Guía de Trabajo con Git (Para el Equipo)
-
-¿Por qué usamos ramas? Tener tu propia rama (branch) es como tener una copia aislada y segura del proyecto. Puedes hacer cambios, probar cosas o romper el código sin que afecte al trabajo de los demás. Solo cuando estés seguro de que funciona, lo pasaremos a la rama principal.
-
-Para no pisarnos el trabajo, vamos a seguir estas reglas de oro:
-
-1. **PROHIBIDO trabajar en la rama `main`:** 
-   La rama `main` es sagrada y solo debe contener código que funciona perfectamente. Nunca hagas commits directamente en ella.
-
-2. **Muévete a tu propia rama:**
-   Las ramas individuales ya están creadas. Cada uno debe usar EXCLUSIVAMENTE la rama que lleva su nombre: `jeremy`, `frida`, `piet`, `pau` o `iris`. 
-   Una vez clones el proyecto en tu ordenador, abre la terminal y entra en tu rama usando (sustituyendo por tu nombre):
-   `git checkout frida`
-   *(Asegúrate de no usar `-b`, simplemente pon `git checkout` y tu nombre).*
-
-3. **Sincroniza antes de trabajar (MUY IMPORTANTE):**
-   Cada vez que abras RStudio para trabajar, asegúrate de traer los últimos cambios que hayan subido los demás a la rama principal. **Estando siempre en tu propia rama**, ejecuta:
-   `git pull origin main` 
-   *(Esto coge las novedades validadas de todo el equipo y las mete en tu entorno de trabajo).*
-
-4. **Sube tus cambios y pide revisión (Pull Request):**
-   Como tu rama ya existe en GitHub, el proceso de subida es el estándar. Simplemente haz tus commits y súbelos con:
-   `git push`
-   Luego, ve a GitHub y abre un **Pull Request (PR)** para proponer que tu trabajo se integre a `main`.
+- **Mejora real en Public LB (`v1` → `v6`):** `-10,94 €` (`186,60 €` → `175,66 €`).
+- **Estabilidad entre particiones:** `v8` presenta una media de `149,0 €` por fold (`SD = 19,5 €`, rango `127–192 €`), coherente con el salto observado entre Public LB y Private LB.
 
 ---
 
-## ⚙️ Dependencias
+## 👥 Equipo
 
-Ya no es necesario que instales los paquetes manualmente. Simplemente abre tu script y ejecuta la siguiente línea de código al principio. Esto instalará automáticamente cualquier librería que te falte y la cargará en tu entorno:
+- **Jeremy (Heinz Jeremy Calderón Peña)** — Limpieza estructural INE, gestión de missings, ingeniería de variables y modelado/ensamble.
+- **Pau (Pau Mateu)** — Análisis exploratorio (EDA), detección y análisis de outliers, pruebas de modelos clásicos y validación.
 
-```R
+---
+
+## 📂 Estructura del proyecto
+
+```text
+.
+├── data/
+│   ├── raw/                  # Datos originales e intocables (train.csv y test.csv)
+│   └── processed/            # Datos limpios y con features (excluidos en .gitignore)
+├── scripts/
+│   ├── 00_setup.R            # Instalación y carga automática de librerías
+│   ├── 01_limpieza.R         # Imputación estructural INE sin leakage (0 NAs)
+│   ├── 02_eda_y_outliers.R   # EDA, anatomía de la cola, outliers y soporte
+│   ├── 03_feature_engineering.R # 33 variables propias guiadas por residuos
+│   └── 04_modelado_ensamble.R   # Ensamble final v8 (10-Fold, 6 recetas, 3 semillas)
+├── output/
+│   ├── plots/                # Gráficos exportados
+│   └── models/               # Modelos serializados y predicciones
+└── presentacion.qmd          # Diapositivas en Quarto (junto con custom.scss, si aplica)
+```
+
+> *Nota:* los archivos de `data/` están excluidos mediante `.gitignore` para evitar subir datasets pesados al repositorio.
+
+---
+
+## 🚀 Cómo reproducir el pipeline
+
+1. Coloca `train.csv` y `test.csv` dentro de `data/raw/`.
+2. Ejecuta los scripts en orden desde la raíz del proyecto:
+
+```r
 source("scripts/00_setup.R")
+source("scripts/01_limpieza.R")
+source("scripts/02_eda_y_outliers.R")
+source("scripts/03_feature_engineering.R")
+source("scripts/04_modelado_ensamble.R")
+```
+
+### ⚙️ Dependencias
+
+No es necesario instalar paquetes manualmente. `source("scripts/00_setup.R")` se encarga de comprobar, instalar (si falta alguno) y cargar automáticamente todas las librerías requeridas.
+
+---
+
+## 🧠 Decisiones metodológicas clave
+
+1. **Imputación estructural sin fugas (`01_limpieza.R`):**
+   - La mayoría de `NA` en la ETR son saltos lógicos del cuestionario (desplazamientos laborales, motivos de salud, menores de 15 años, tipo de alojamiento o paquete), no pérdidas aleatorias. Se distinguen explícitamente `"No aplica"` y `"Desconocido"`.
+   - `GRADO_SATISF` se imputa con la mediana calculada **solo sobre `train`** más un flag de estado (sin *leakage*).
+   - Se eliminan constantes (`ANYO`, `MES`), se alinean factores entre `train` y `test` y se exporta con **0 NAs**.
+
+2. **Análisis de la cola y outliers reales (`02_eda_y_outliers.R`):**
+   - `GASTOFI_TOTAL` no tiene ceros ni negativos (mediana: `346 €`, media: `509 €`, p99: `2.976 €`, máx.: `6.058 €`) y es casi simétrico en escala `log1p` (estructura multiplicativa).
+   - El **~11,8%** de viajes `> 1.000 €` concentra el **71% del MSE** (`> 1.800 €`: `3,2%` de viajes, `45,7%` del MSE).
+   - La auditoría con **IQR (1,5×)** (`327` viajes, `5,4%`) e **Isolation Forest** (Top `5%`) confirma que son viajes reales (intercontinentales, cruceros, hoteles 5 estrellas): **no se eliminan ni winsorizan**.
+   - **Alerta de soporte:** `test.csv` alcanza **174 noches** (`NPERNOC`) frente a **93** en `train.csv`.
+
+3. **Ingeniería guiada por residuos (`03_feature_engineering.R`):**
+   - Creación de **33 variables propias** (de 93 a 126 columnas limpias, sin datos externos), destacando:
+     - `noches_pago_x_alcance` (`r = 0,77`, ~42% de ganancia frente a `r = 0,44` de `NPERNOC`).
+     - `noches_pago_x_estrellas`.
+     - `inv_viaj` y `np_pago_por_viaj` (economías de escala, protegido cuando `PAQUETE == "Sí"`).
+     - `es_aloj_pago` y `ALOJ_CATEGORIA` (reclasificando cruceros como alojamiento de pago: `-0,51 €` en A/B).
+     - `n_partidas_gasto`, `n_pagos_empresa`, `ant_paq_num` y `es_multietapa`.
+   - Exclusión validada por A/B de variables post-viaje (`GRADO_SATISF`, `FIDELIDAD_DEST`: **`-1,37 €`** en 10 folds).
+
+4. **Auditoría de integridad:**
+   - Sin fuga lineal en `ID` (`r = -0,011`).
+   - Revisión de viajes repetidos/clones domésticos propios de la ETR (`0` coincidencias `> 800 €` en `test`).
+
+---
+
+## 🧩 Arquitectura del ensamble final (`v8`)
+
+- **Validación:** 10-Fold estratificado por deciles de `GASTOFI_TOTAL`.
+- **Diversidad de pérdidas:** 6 recetas LightGBM puras con manejo nativo de categóricas.
+- **Estabilidad:** *3-seed bagging* (`3 semillas ×
